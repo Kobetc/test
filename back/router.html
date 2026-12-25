@@ -1,0 +1,73 @@
+﻿<%
+Server.Execute(AppDirectoryPath() + "/wt/web/include/user_init.html");
+
+function apiResponse(bError, iCode, sMessage, oResult) {
+	var oOut = new Object();
+
+	oOut.error = bError;
+	oOut.code = iCode;
+	oOut.message = sMessage;
+	oOut.result = oResult;
+
+	Request.RespContentType = "application/json";
+	
+	Response.Write(tools.object_to_text(oOut, "json"));
+}
+
+function apiModuleUrl(sClass) {
+	if (sClass == "session") {
+		return AppDirectoryPath() + "/wt/web/test/back/session.js";
+	}
+	if (sClass == "events") {
+		return AppDirectoryPath() + "/wt/web/test/back/events.js";
+	}
+	return "";
+}
+
+var oRequest = Request.Query;
+var oBody = new Object();
+var sClass = "";
+var sAction = "";
+var oData = new Object();
+var sModuleUrl = "";
+var oResult = null;
+
+try {
+	if (OptInt(curUserID, 0) == 0) {
+		apiResponse(true, 401, "Необходима авторизация", null);
+	} else {
+		if (Request.Body != "") {
+			try {
+				oBody = tools.read_object(Request.Body);
+			} catch (eBody) {
+				oBody = new Object();
+			}
+		}
+
+		sClass = Trim(String(oBody.GetOptProperty("class", oRequest.GetOptProperty("class", ""))));
+		sAction = Trim(String(oBody.GetOptProperty("action", oRequest.GetOptProperty("action", ""))));
+		oData = oBody.GetOptProperty("data", null);
+
+		if (oData == null || DataType(oData) != "object") {
+			oData = new Object();
+		}
+
+		sModuleUrl = apiModuleUrl(sClass);
+
+		if (sModuleUrl == "") {
+			apiResponse(true, 404, "Неизвестный метод", null);
+		} else {
+			Server.Execute(sModuleUrl);
+			oResult = dispatch(sAction, oData);
+
+			if (oResult == undefined) {
+				apiResponse(true, 404, "Неизвестный метод", null);
+			} else {
+				apiResponse(false, 200, "success", oResult);
+			}
+		}
+	}
+} catch (err) {
+	apiResponse(true, 500, String(err), null);
+}
+%>
