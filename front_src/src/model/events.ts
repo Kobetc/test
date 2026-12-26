@@ -5,6 +5,7 @@ export interface AvailableEvent {
 	cost: string | null
 	startDate: string | null
 	finishDate: string | null
+	existRequestId: string | null
 	total: number | null
 }
 

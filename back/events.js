@@ -230,14 +230,17 @@ function getAvailableEventsFromSql(iYear)
 function getAvailableEventsData(data)
 {
 	var iYear = 0;
+	var iPersonId = 0;
 	var arrAvailableEvents;
 	var iPage = 1;
 	var iPageSize = 10;
 	var iOffset = 0;
 	var sOrderBy = "";
 	var sFilterSql = "";
+	var sFromSql = "";
 
 	iYear = getAvailableEventsYear();
+	iPersonId = OptInt(curUserID, 0);
 
 	iPage = OptInt(data.GetOptProperty("page", 1), 1);
 	if (iPage < 1)
@@ -255,12 +258,25 @@ function getAvailableEventsData(data)
 
 	sOrderBy = getAvailableEventsOrderBy(data);
 	sFilterSql = getAvailableEventsFilterSql(data);
+	sFromSql = StrReplace(getAvailableEventsFromSql(iYear), "WHERE", "LEFT JOIN person_requests AS prqs ON prqs.object_id=evs.id \
+		WHERE");
 
 	arrAvailableEvents = ArraySelectAll(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
 		DECLARE @offset INT = " + iOffset + "; \
 		DECLARE @limit INT = " + iPageSize + "; \
-		" + getAvailableEventsSelectSql() + " \
-		" + getAvailableEventsFromSql(iYear) + " \
+		WITH person_requests AS ( \
+			SELECT \
+				object_id=rqs.object_id, \
+				existRequestId=rqs.id \
+			FROM requests AS rqs \
+			WHERE \
+				rqs.person_id=@person_id \
+				AND rqs.workflow_state<>'rejected' \
+		) \
+		" + getAvailableEventsSelectSql() + ", \
+			existRequestId=prqs.existRequestId \
+		" + sFromSql + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 		OFFSET @offset ROWS \

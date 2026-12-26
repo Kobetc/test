@@ -6,8 +6,10 @@ import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
+import RequestCreateDialog from '@/components/request-create-dialog/RequestCreateDialog.vue'
 import { Routes } from '@/constants/router'
 import { useEventsStore } from '@/store/events'
+import { useRequestsStore } from '@/store/requests'
 import type { DataTableHeader } from 'vuetify'
 
 const headers: DataTableHeader[] = [
@@ -20,7 +22,9 @@ const headers: DataTableHeader[] = [
 ]
 
 const eventsStore = useEventsStore()
+const requestsStore = useRequestsStore()
 const { items, page, pageSize, pageCount, total, sortBy, filterOptions } = storeToRefs(eventsStore)
+const { isRequestDialogOpen, selectedEvent } = storeToRefs(requestsStore)
 
 onMounted(() => {
 	void eventsStore.loadEvents()
@@ -38,13 +42,21 @@ function onChangePageSize(nextPageSize: number): void {
 function onExportExcel(): void {
 	void eventsStore.exportExcel()
 }
+
+function onSaveDraft(justification: string): void {
+	void requestsStore.saveDraft(justification)
+}
+
+function onSubmitRequest(justification: string): void {
+	void requestsStore.submitRequest(justification)
+}
 </script>
 
 <template>
 	<PageLayout class="overflow-y-auto">
 		<template #header>
 			<PageHeader
-				:title="Routes.Evants.title"
+				:title="Routes.Events.title"
 				description="Выберите программу, сравните стоимость и сроки и подайте заявку."
 				:export-handler="onExportExcel"
 			/>
@@ -116,23 +128,24 @@ function onExportExcel(): void {
 			<template #[`item.provider`]="{ item }">
 				<LongTextCell :text="item.provider" />
 			</template>
-			<template #[`item.apply`]>
+			<template #[`item.apply`]="{ item }">
 				<div class="d-flex justify-center">
 					<VBtn
-						aria-label="Подать заявку"
 						color="primary"
+						:disabled="!!item.existRequestId"
 						icon
 						rounded="lg"
 						size="small"
 						variant="outlined"
+						@click="requestsStore.openRequestDialog(item)"
 					>
 						<VIcon icon="send" size="x-small" />
-						<VTooltip
-							activator="parent"
-							location="top"
-							text="Подать заявку"
-						/>
 					</VBtn>
+					<VTooltip
+						activator="parent"
+						location="top"
+						:text="item.existRequestId ? 'Заявка на данное мероприятие уже создана' : 'Подать заявку'"
+					/>
 				</div>
 			</template>
 		</VDataTableServer>
@@ -147,4 +160,11 @@ function onExportExcel(): void {
 			/>
 		</template>
 	</PageLayout>
+
+	<RequestCreateDialog
+		v-model="isRequestDialogOpen"
+		:event="selectedEvent"
+		@save-draft="onSaveDraft"
+		@submit="onSubmitRequest"
+	/>
 </template>

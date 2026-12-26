@@ -22,21 +22,21 @@ const { messages } = storeToRefs(notifyStore)
 <style>
 .v-snackbar__wrapper.bg-success {
 	color: var(--v-theme-on-background) !important;
-	opacity: 0.8 !important;
+	opacity: 0.7 !important;
 }
 
 .v-snackbar__wrapper.bg-error {
 	color: var(--v-theme-on-background) !important;
-	opacity: 0.8 !important;
+	opacity: 0.7 !important;
 }
 
 .v-snackbar__wrapper.bg-warning {
 	color: var(--v-theme-on-background) !important;
-	opacity: 0.8 !important;
+	opacity: 0.7 !important;
 }
 
 .v-snackbar__wrapper.bg-info {
 	color: var(--v-theme-on-background) !important;
-	opacity: 0.8 !important;
+	opacity: 0.7 !important;
 }
 </style>

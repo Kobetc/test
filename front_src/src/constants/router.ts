@@ -1,8 +1,8 @@
-import { UserRole } from '@/model/nav'
+import { UserRole } from "./role"
 
 export const RouterHistoryBase = '/test_sait/'
 
-export const RouteRoles = [UserRole.Employee, UserRole.Manager] as const
+export const RouteRoles = [UserRole.Employee, UserRole.TrainingResponsible, UserRole.SubdivisionManager, UserRole.SuperAdmin,] as const
 
 export const Routes = {
 	Home: {
@@ -11,16 +11,10 @@ export const Routes = {
 		title: 'Главная',
 		nav: true,
 	},
-	Evants: {
-		path: '/evants',
-		name: 'evants',
+	Events: {
+		path: '/events',
+		name: 'events',
 		title: 'Доступные обучающие мероприятия',
-		nav: true,
-	},
-	Apply: {
-		path: '/apply',
-		name: 'apply',
-		title: 'Подать заявку',
 		nav: true,
 	},
 	MyRequests: {
