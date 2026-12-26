@@ -1,8 +1,13 @@
-import { createVuetify } from 'vuetify'
-import { aliases, md } from 'vuetify/iconsets/md'
+import { h } from 'vue'
+import { createVuetify, type IconProps, type IconSet } from 'vuetify'
+import { aliases } from 'vuetify/iconsets/md'
 import { ru } from 'vuetify/locale'
-import 'material-design-icons-iconfont/dist/material-design-icons.css'
+import 'material-symbols/outlined.css'
 import 'vuetify/styles'
+
+const msOutlined: IconSet = {
+	component: (props: IconProps) => h(props.tag, { class: 'material-symbols-outlined' }, String(props.icon ?? '')),
+}
 
 export const vuetify = createVuetify({
 	locale: {
@@ -27,8 +32,8 @@ export const vuetify = createVuetify({
 		},
 	},
 	icons: {
-		defaultSet: 'md',
+		defaultSet: 'msOutlined',
 		aliases,
-		sets: { md },
+		sets: { msOutlined },
 	},
 })

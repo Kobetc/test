@@ -4,7 +4,7 @@ import { Routes } from '@/constants/router'
 </script>
 
 <template>
-	<PageLayout>
+	<PageLayout class="overflow-y-auto">
 		<p class="text-label-large text-uppercase text-medium-emphasis mb-0">Внешнее обучение</p>
 		<h1 class="text-headline-large font-weight-medium mb-0">Развивайтесь быстрее, чем меняются задачи</h1>
 		<p class="text-body-large text-medium-emphasis mb-0">
@@ -18,7 +18,7 @@ import { Routes } from '@/constants/router'
 			следующие ступени в карьере. Чем раньше закрыт пробел, тем меньше он стоит команде.
 		</p>
 
-		<VRow>
+		<VRow class="flex-grow-0">
 			<VCol
 				cols="12"
 				md="4"

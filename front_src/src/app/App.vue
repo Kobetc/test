@@ -32,8 +32,8 @@ onMounted(() => {
 				<AppNav />
 			</template>
 		</VAppBar>
-		<VMain>
-			<VContainer class="px-6">
+		<VMain class="h-100 overflow-hidden">
+			<VContainer fluid class="px-6 h-100 d-flex flex-column overflow-hidden">
 				<RouterView />
 			</VContainer>
 		</VMain>
