@@ -12,6 +12,9 @@ function dispatch(sAction, data) {
 	else if (sAction == "getAvailableEventFilters") {
 		result = getAvailableEventFilters(data);
 	}
+	else if (sAction == "exportAvailableEventsExcel") {
+		result = exportAvailableEventsExcel(data);
+	}
 
 	EnableLog(sLog, false)
 
@@ -127,7 +130,7 @@ function getAvailableEventsYear()
 	iSubdivisionId = catBudgetSubdivision.id;
 
 	dDate = Date();
-	iYear = Year(dDate) + 1;
+	iYear = Year(dDate)+1;
 
 	catBudget = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @subdivision_id bigint=" + iSubdivisionId + "; \
@@ -150,16 +153,19 @@ function getAvailableEventsYear()
 	return iYear;
 }
 
-function getAvailableEventsData(data)
+function getAvailableEventsOrderBy(data)
 {
-	var iYear = 0;
-	var arrAvailableEvents;
-	var iPage = 1;
-	var iPageSize = 10;
-	var iOffset = 0;
 	var sSortField = "";
 	var sSortDirection = "";
-	var sOrderBy = "";
+
+	sSortField = Trim(String(data.GetOptProperty("sortField", "startDate")));
+	sSortDirection = StrLowerCase(Trim(String(data.GetOptProperty("sortDirection", "ASC"))));
+
+	return sSortField + " " + sSortDirection + ", id";
+}
+
+function getAvailableEventsFilterSql(data)
+{
 	var arrName;
 	var arrProvider;
 	var arrCost;
@@ -170,6 +176,65 @@ function getAvailableEventsData(data)
 	var sCost = "";
 	var sStartDate = "";
 	var sFinishDate = "";
+	var sFilterSql = "";
+
+	arrName = data.GetOptProperty("name", []);
+	arrProvider = data.GetOptProperty("provider", []);
+	arrCost = data.GetOptProperty("cost", []);
+	arrStartDate = data.GetOptProperty("startDate", []);
+	arrFinishDate = data.GetOptProperty("finishDate", []);
+
+	sName = ArrayCount(arrName) == 0 ? "" : ArrayMerge(arrName, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
+	sProvider = ArrayCount(arrProvider) == 0 ? "" : ArrayMerge(arrProvider, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
+	sCost = ArrayCount(arrCost) == 0 ? "" : ArrayMerge(arrCost, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
+	sStartDate = ArrayCount(arrStartDate) == 0 ? "" : ArrayMerge(arrStartDate, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
+	sFinishDate = ArrayCount(arrFinishDate) == 0 ? "" : ArrayMerge(arrFinishDate, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
+
+	if (sName != "")
+		sFilterSql = sFilterSql + " AND evs.name IN (" + sName + ") ";
+	if (sProvider != "")
+		sFilterSql = sFilterSql + " AND evs.education_org_name IN (" + sProvider + ") ";
+	if (sCost != "")
+		sFilterSql = sFilterSql + " AND evs.cost IN (" + sCost + ") ";
+	if (sStartDate != "")
+		sFilterSql = sFilterSql + " AND CONVERT(varchar(10), evs.start_date, 23) IN (" + sStartDate + ") ";
+	if (sFinishDate != "")
+		sFilterSql = sFilterSql + " AND CONVERT(varchar(10), evs.finish_date, 23) IN (" + sFinishDate + ") ";
+
+	return sFilterSql;
+}
+
+function getAvailableEventsSelectSql()
+{
+	return "SELECT \
+			total=COUNT(*) OVER(), \
+			id=evs.id, \
+			name=evs.name, \
+			provider=evs.education_org_name, \
+			cost=evs.cost, \
+			startDate=CONVERT(varchar(10), evs.start_date, 23), \
+			finishDate=CONVERT(varchar(10), evs.finish_date, 23), \
+			status=evs.status_id ";
+}
+
+function getAvailableEventsFromSql(iYear)
+{
+	return "FROM events AS evs \
+		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
+		WHERE \
+			eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
+			AND evs.status_id='plan' \
+			AND (YEAR(evs.start_date)=" + iYear + " OR YEAR(evs.finish_date)=" + iYear + ") ";
+}
+
+function getAvailableEventsData(data)
+{
+	var iYear = 0;
+	var arrAvailableEvents;
+	var iPage = 1;
+	var iPageSize = 10;
+	var iOffset = 0;
+	var sOrderBy = "";
 	var sFilterSql = "";
 
 	iYear = getAvailableEventsYear();
@@ -188,59 +253,114 @@ function getAvailableEventsData(data)
 
 	iOffset = OptInt((Real(iPageSize) * Real(iPage - 1)), 0);
 
-	sSortField = Trim(String(data.GetOptProperty("sortField", "startDate")));
-	sSortDirection = StrLowerCase(Trim(String(data.GetOptProperty("sortDirection", "ASC"))));
-
-	sOrderBy = sSortField + " " + sSortDirection + ", id";
-
-	arrName = data.GetOptProperty("name", []);
-	arrProvider = data.GetOptProperty("provider", []);
-	arrCost = data.GetOptProperty("cost", []);
-	arrStartDate = data.GetOptProperty("startDate", []);
-	arrFinishDate = data.GetOptProperty("finishDate", []);
-
-	sName = ArrayCount(arrName) == 0 ? "" : ArrayMerge(arrName, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
-	sProvider = ArrayCount(arrProvider) == 0 ? "" : ArrayMerge(arrProvider, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
-	sCost = ArrayCount(arrCost) == 0 ? "" : ArrayMerge(arrCost, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
-	sStartDate = ArrayCount(arrStartDate) == 0 ? "" : ArrayMerge(arrStartDate, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
-	sFinishDate = ArrayCount(arrFinishDate) == 0 ? "" : ArrayMerge(arrFinishDate, "\"N'\"+StrReplace(String(This), \"'\", \"''\")+\"'\"", ",");
-
-	if (sName != "")
-		sFilterSql = sFilterSql + " AND ev.name IN (" + sName + ") ";
-	if (sProvider != "")
-		sFilterSql = sFilterSql + " AND ev.education_org_name IN (" + sProvider + ") ";
-	if (sCost != "")
-		sFilterSql = sFilterSql + " AND ev.cost IN (" + sCost + ") ";
-	if (sStartDate != "")
-		sFilterSql = sFilterSql + " AND CONVERT(varchar(10), ev.start_date, 23) IN (" + sStartDate + ") ";
-	if (sFinishDate != "")
-		sFilterSql = sFilterSql + " AND CONVERT(varchar(10), ev.finish_date, 23) IN (" + sFinishDate + ") ";
+	sOrderBy = getAvailableEventsOrderBy(data);
+	sFilterSql = getAvailableEventsFilterSql(data);
 
 	arrAvailableEvents = ArraySelectAll(XQuery("sql:\
-		DECLARE @event_year int=" + iYear + "; \
 		DECLARE @offset INT = " + iOffset + "; \
 		DECLARE @limit INT = " + iPageSize + "; \
-		SELECT \
-			total=COUNT(*) OVER(), \
-			id=ev.id, \
-			name=ev.name, \
-			provider=ev.education_org_name, \
-			cost=ev.cost, \
-			startDate=CONVERT(varchar(10), ev.start_date, 23), \
-			finishDate=CONVERT(varchar(10), ev.finish_date, 23) \
-		FROM events AS ev \
-		JOIN education_orgs AS eo ON eo.id=ev.education_org_id \
-		WHERE \
-			eo.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
-			AND (YEAR(ev.start_date)=@event_year OR YEAR(ev.finish_date)=@event_year) \
+		" + getAvailableEventsSelectSql() + " \
+		" + getAvailableEventsFromSql(iYear) + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 		OFFSET @offset ROWS \
 		FETCH NEXT @limit ROWS ONLY \
 	"));
-
 	
 	return arrAvailableEvents;
+}
+
+function getAvailableEventsExcelRows(data)
+{
+	var iYear = 0;
+	var arrAvailableEvents;
+	var arrExcelRows;
+	var catEvent;
+	var oEvent;
+	var sOrderBy = "";
+	var sFilterSql = "";
+	var i;
+
+	iYear = getAvailableEventsYear();
+	sOrderBy = getAvailableEventsOrderBy(data);
+	sFilterSql = getAvailableEventsFilterSql(data);
+
+	arrAvailableEvents = ArraySelectAll(XQuery("sql:\
+		" + getAvailableEventsSelectSql() + " \
+		" + getAvailableEventsFromSql(iYear) + " \
+			" + sFilterSql + " \
+		ORDER BY " + sOrderBy + " \
+	"));
+
+	arrExcelRows = new Array();
+	for (i = 0; i < arrAvailableEvents.length; i++)
+	{
+		catEvent = arrAvailableEvents[i];
+		oEvent = new Object();
+		oEvent.name = RValue(catEvent.name);
+		oEvent.provider = RValue(catEvent.provider);
+		oEvent.cost = RValue(catEvent.cost);
+		oEvent.startDate = RValue(catEvent.startDate);
+		oEvent.finishDate = RValue(catEvent.finishDate);
+		arrExcelRows.push(oEvent);
+	}
+
+	return arrExcelRows;
+}
+
+function getAvailableEventsExcelColumns()
+{
+	var arrExcelColumns;
+	var oColumn;
+
+	arrExcelColumns = new Array();
+
+	oColumn = new Object();
+	oColumn.key = "name";
+	oColumn.title = "Название";
+	oColumn.type = "text";
+	arrExcelColumns.push(oColumn);
+
+	oColumn = new Object();
+	oColumn.key = "provider";
+	oColumn.title = "Провайдер";
+	oColumn.type = "text";
+	arrExcelColumns.push(oColumn);
+
+	oColumn = new Object();
+	oColumn.key = "cost";
+	oColumn.title = "Стоимость";
+	oColumn.type = "number";
+	arrExcelColumns.push(oColumn);
+
+	oColumn = new Object();
+	oColumn.key = "startDate";
+	oColumn.title = "Дата начала";
+	oColumn.type = "text";
+	arrExcelColumns.push(oColumn);
+
+	oColumn = new Object();
+	oColumn.key = "finishDate";
+	oColumn.title = "Дата окончания";
+	oColumn.type = "text";
+	arrExcelColumns.push(oColumn);
+
+	return arrExcelColumns;
+}
+
+function exportAvailableEventsExcel(data)
+{
+	var arrExcelRows;
+	var arrExcelColumns;
+	var oFile;
+
+	arrExcelRows = getAvailableEventsExcelRows(data);
+	arrExcelColumns = getAvailableEventsExcelColumns();
+
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/excel.js");
+	oFile = exportExcelTable("available_events", "Мероприятия", arrExcelColumns, arrExcelRows);
+
+	return oFile;
 }
 
 function getAvailableEventFilters(data)
@@ -252,18 +372,8 @@ function getAvailableEventFilters(data)
 	iYear = getAvailableEventsYear();
 
 	arrAvailableEvents = ArraySelectAll(XQuery("sql:\
-		DECLARE @event_year int=" + iYear + "; \
-		SELECT \
-			name=ev.name, \
-			provider=ev.education_org_name, \
-			cost=ev.cost, \
-			startDate=CONVERT(varchar(10), ev.start_date, 23), \
-			finishDate=CONVERT(varchar(10), ev.finish_date, 23) \
-		FROM events AS ev \
-		JOIN education_orgs AS eo ON eo.id=ev.education_org_id \
-		WHERE \
-			eo.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
-			AND (YEAR(ev.start_date)=@event_year OR YEAR(ev.finish_date)=@event_year) \
+		" + getAvailableEventsSelectSql() + " \
+		" + getAvailableEventsFromSql(iYear) + " \
 	"));
 
 	oAvailableEventFilters = new Object();

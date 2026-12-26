@@ -2,19 +2,21 @@
 import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
+import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
 import { Routes } from '@/constants/router'
 import { useEventsStore } from '@/store/events'
+import type { DataTableHeader } from 'vuetify'
 
-const headers = [
-	{ title: 'Название', key: 'name' },
-	{ title: 'Провайдер', key: 'provider' },
-	{ title: 'Стоимость', key: 'cost' },
-	{ title: 'Дата начала', key: 'startDate' },
-	{ title: 'Дата окончания', key: 'finishDate' },
-	{ title: 'Заявка', key: 'apply', sortable: false },
+const headers: DataTableHeader[] = [
+	{ title: 'Название', key: 'name', minWidth: 150, fixed: true },
+	{ title: 'Провайдер', key: 'provider', minWidth: 150 },
+	{ title: 'Стоимость', key: 'cost', minWidth: 150 },
+	{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
+	{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
+	{ title: '', key: 'apply', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
 ]
 
 const eventsStore = useEventsStore()
@@ -32,22 +34,24 @@ function onChangePage(nextPage: number): void {
 function onChangePageSize(nextPageSize: number): void {
 	void eventsStore.setPageSize(nextPageSize)
 }
+
+function onExportExcel(): void {
+	void eventsStore.exportExcel()
+}
 </script>
 
 <template>
-	<PageLayout>
+	<PageLayout class="overflow-y-auto">
 		<template #header>
 			<PageHeader
 				:title="Routes.Evants.title"
 				description="Выберите программу, сравните стоимость и сроки и подайте заявку."
+				:export-handler="onExportExcel"
 			/>
 		</template>
 
-		<VRow>
-			<VCol
-				cols="12"
-				md="4"
-			>
+		<VRow class="flex-grow-0">
+			<VCol cols="12" md="6">
 				<FilterSelect
 					:model-value="eventsStore.getFilterValue('name')"
 					:items="filterOptions.name ?? []"
@@ -55,10 +59,7 @@ function onChangePageSize(nextPageSize: number): void {
 					@update:model-value="eventsStore.setFilterField('name', $event)"
 				/>
 			</VCol>
-			<VCol
-				cols="12"
-				md="4"
-			>
+			<VCol cols="12" md="6">
 				<FilterSelect
 					:model-value="eventsStore.getFilterValue('provider')"
 					:items="filterOptions.provider ?? []"
@@ -66,10 +67,8 @@ function onChangePageSize(nextPageSize: number): void {
 					@update:model-value="eventsStore.setFilterField('provider', $event)"
 				/>
 			</VCol>
-			<VCol
-				cols="12"
-				md="4"
-			>
+	 
+			<VCol cols="12" md="4">
 				<FilterSelect
 					:model-value="eventsStore.getFilterValue('cost')"
 					:items="filterOptions.cost ?? []"
@@ -77,10 +76,7 @@ function onChangePageSize(nextPageSize: number): void {
 					@update:model-value="eventsStore.setFilterField('cost', $event)"
 				/>
 			</VCol>
-			<VCol
-				cols="12"
-				md="4"
-			>
+			<VCol cols="12" md="4">
 				<FilterSelect
 					:model-value="eventsStore.getFilterValue('startDate')"
 					:items="filterOptions.startDate ?? []"
@@ -88,10 +84,7 @@ function onChangePageSize(nextPageSize: number): void {
 					@update:model-value="eventsStore.setFilterField('startDate', $event)"
 				/>
 			</VCol>
-			<VCol
-				cols="12"
-				md="4"
-			>
+			<VCol cols="12" md="4">
 				<FilterSelect
 					:model-value="eventsStore.getFilterValue('finishDate')"
 					:items="filterOptions.finishDate ?? []"
@@ -102,7 +95,12 @@ function onChangePageSize(nextPageSize: number): void {
 		</VRow>
 
 		<VDataTableServer
+			class="border rounded-lg overflow-hidden flex-1-1-0"
+			gridlines="all"
+			height="100%"
+			fixed-header
 			:headers="headers"
+			:header-props="{ class: 'bg-surface-light font-weight-bold' }"
 			:items="items"
 			:items-length="total"
 			:items-per-page="-1"
@@ -112,14 +110,30 @@ function onChangePageSize(nextPageSize: number): void {
 			no-data-text="Нет доступных мероприятий"
 			@update:sort-by="eventsStore.setSortBy"
 		>
+			<template #[`item.name`]="{ item }">
+				<LongTextCell :text="item.name" />
+			</template>
+			<template #[`item.provider`]="{ item }">
+				<LongTextCell :text="item.provider" />
+			</template>
 			<template #[`item.apply`]>
-				<VBtn
-					color="primary"
-					size="small"
-					variant="tonal"
-				>
-					Подать заявку
-				</VBtn>
+				<div class="d-flex justify-center">
+					<VBtn
+						aria-label="Подать заявку"
+						color="primary"
+						icon
+						rounded="lg"
+						size="small"
+						variant="outlined"
+					>
+						<VIcon icon="send" size="x-small" />
+						<VTooltip
+							activator="parent"
+							location="top"
+							text="Подать заявку"
+						/>
+					</VBtn>
+				</div>
 			</template>
 		</VDataTableServer>
 

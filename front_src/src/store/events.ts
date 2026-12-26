@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { getAvailableEventFilters, getAvailableEventsData } from '@/api/events'
+import { exportAvailableEventsExcel, getAvailableEventFilters, getAvailableEventsData } from '@/api/events'
+import type { ApiExportRequestParams } from '@/model/api'
 import type { AvailableEvent, AvailableEventFilters } from '@/model/events'
 
 export const useEventsStore = defineStore('events', () => {
@@ -34,10 +35,8 @@ export const useEventsStore = defineStore('events', () => {
 		return [{ key: sortField.value, order: sortDirection.value }]
 	})
 
-	async function loadEvents(): Promise<void> {
-		const response = await getAvailableEventsData({
-			page: page.value,
-			pageSize: pageSize.value,
+	function getCommonRequestParams(): ApiExportRequestParams<AvailableEventFilters> {
+		return {
 			sortField: sortField.value,
 			sortDirection: sortDirection.value,
 			name: selectedFilters.value.name ?? [],
@@ -45,10 +44,32 @@ export const useEventsStore = defineStore('events', () => {
 			cost: selectedFilters.value.cost ?? [],
 			startDate: selectedFilters.value.startDate ?? [],
 			finishDate: selectedFilters.value.finishDate ?? [],
+		}
+	}
+
+	async function loadEvents(): Promise<void> {
+		const response = await getAvailableEventsData({
+			page: page.value,
+			pageSize: pageSize.value,
+			...getCommonRequestParams(),
 		})
 
 		items.value = response.result ?? []
 		total.value = response.result?.[0]?.total ?? 0
+	}
+
+	async function exportExcel(): Promise<void> {
+		const response = await exportAvailableEventsExcel(getCommonRequestParams())
+		const downloadUrl = response.result?.download_url ?? ''
+
+		if (downloadUrl === '') {
+			return
+		}
+
+		const link = document.createElement('a')
+		link.href = downloadUrl
+		link.download = response.result?.file_name ?? ''
+		link.click()
 	}
 
 	async function loadFilterOptions(): Promise<void> {
@@ -129,6 +150,7 @@ export const useEventsStore = defineStore('events', () => {
 		filterOptions,
 		loadEvents,
 		loadFilterOptions,
+		exportExcel,
 		getFilterValue,
 		setFilterField,
 		setPage,
