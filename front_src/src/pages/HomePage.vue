@@ -81,7 +81,7 @@ import { Routes } from '@/constants/router'
 				</p>
 			</div>
 			<VBtn
-				:to="Routes.Apply.path"
+				:to="Routes.Events.path"
 				color="primary"
 				size="large"
 				variant="tonal"

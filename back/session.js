@@ -18,6 +18,28 @@ function dispatch(sAction, data) {
 	return result;
 }
 
+function getCurrentUserRoles(iUserId)
+{
+	var arrRoles = new Array();
+	var catSuperAdminMember = undefined;
+
+	iUserId = OptInt(iUserId, 0);
+	if (iUserId == 0)
+	{
+		throw "Текущий сотрудник не определен";
+	}
+
+	arrRoles.push("Employee");
+
+	catSuperAdminMember = ArrayOptFirstElem(XQuery("for $elem in group_collaborators where $elem/code = " + XQueryLiteral("TEST_training_superadmins_group") + " and $elem/collaborator_id = " + iUserId + " return $elem/Fields('id')"));
+	if (catSuperAdminMember != undefined)
+	{
+		arrRoles.push("SuperAdmin");
+	}
+
+	return arrRoles;
+}
+
 function getCurrentUser(data)
 {
 	var iUserId = 0;
@@ -35,9 +57,12 @@ function getCurrentUser(data)
 	oData.id = String(oUser.id);
 	oData.fullname = String(oUser.fullname);
 	oData.email = String(oUser.email);
+	oData.roles = getCurrentUserRoles(iUserId);
 
 	return oData;
 }
+
+
 
 function logout(data)
 {

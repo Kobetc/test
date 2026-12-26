@@ -9,9 +9,9 @@ import { useSessionStore } from '@/store/session'
 const route = useRoute()
 const router = useRouter()
 const sessionStore = useSessionStore()
-const { user } = storeToRefs(sessionStore)
+const { currentRole } = storeToRefs(sessionStore)
 
-const items = computed(() => getVisibleNavRoutes(router.options.routes, user.value?.role ?? null))
+const items = computed(() => getVisibleNavRoutes(router.options.routes, currentRole.value ?? null))
 const currentPath = computed(() => route.path)
 </script>
 

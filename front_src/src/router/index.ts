@@ -1,9 +1,8 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import ApplyPage from '@/pages/ApplyPage.vue'
 import HomePage from '@/pages/HomePage.vue'
 import EventsPage from '@/pages/EventsPage.vue'
 import MyRequestsPage from '@/pages/MyRequestsPage.vue'
-import { RouteRoles, RouterHistoryBase, Routes } from '@/constants/router'
+import { RouterHistoryBase, RouteRoles, Routes } from '@/constants/router'
 
 import type { UserRole } from '@/model/nav'
 
@@ -31,23 +30,13 @@ export const router = createRouter({
 			},
 		},
 		{
-			path: Routes.Evants.path,
-			name: Routes.Evants.name,
+			path: Routes.Events.path,
+			name: Routes.Events.name,
 			component: EventsPage,
 			meta: {
-				title: Routes.Evants.title,
+				title: Routes.Events.title,
 				roles: [...RouteRoles],
-				nav: Routes.Evants.nav,
-			},
-		},
-		{
-			path: Routes.Apply.path,
-			name: Routes.Apply.name,
-			component: ApplyPage,
-			meta: {
-				title: Routes.Apply.title,
-				roles: [...RouteRoles],
-				nav: Routes.Apply.nav,
+				nav: Routes.Events.nav,
 			},
 		},
 		{

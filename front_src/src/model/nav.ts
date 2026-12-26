@@ -1,6 +1,3 @@
-export const UserRole = {
-	Employee: 'employee',
-	Manager: 'manager',
-} as const
+import type { UserRole } from "@/constants/role";
 
 export type UserRole = (typeof UserRole)[keyof typeof UserRole]
