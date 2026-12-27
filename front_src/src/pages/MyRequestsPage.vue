@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
 import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
 import RequestCancelDialog from '@/components/request-cancel-dialog/RequestCancelDialog.vue'
+import RequestDetailsDialog from '@/components/request-details-dialog/RequestDetailsDialog.vue'
 import RequestEditDialog from '@/components/request-edit-dialog/RequestEditDialog.vue'
 import RequestStatusChip from '@/components/request-status-chip/RequestStatusChip.vue'
 import { RequestWorkflowState } from '@/constants/request'
-import { Routes } from '@/constants/router'
+import { MyRequestsRouteQuery, Routes } from '@/constants/router'
+import { getRouteQueryParam } from '@/lib/route-query'
 import { useRequestsStore } from '@/store/requests'
+import type { Request } from '@/model/request'
 import type { DataTableHeader } from 'vuetify'
 
 const headers: DataTableHeader[] = [
@@ -25,13 +29,49 @@ const headers: DataTableHeader[] = [
 	{ title: '', key: 'actions', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
 ]
 
+const route = useRoute()
 const requestsStore = useRequestsStore()
-const { items, page, pageSize, pageCount, total, sortBy, filterOptions, selectedRequest, isRequestEditDialogOpen, isRequestCancelDialogOpen } = storeToRefs(requestsStore)
+const {
+	items,
+	page,
+	pageSize,
+	pageCount,
+	total,
+	sortBy,
+	filterOptions,
+	selectedRequest,
+	isRequestEditDialogOpen,
+	isRequestCancelDialogOpen,
+} = storeToRefs(requestsStore)
+
+function openRequestDetailsFromQuery(): void {
+	const requestId = getRouteQueryParam(route.query, MyRequestsRouteQuery.RequestId)
+
+	if (requestId == null) {
+		return
+	}
+
+	void requestsStore.openRequestDetailsById(requestId)
+}
 
 onMounted(() => {
 	void requestsStore.loadRequests()
 	void requestsStore.loadFilterOptions()
+	openRequestDetailsFromQuery()
 })
+
+watch(
+	() => route.query[MyRequestsRouteQuery.RequestId],
+	() => {
+		if (route.name === Routes.MyRequests.name) {
+			openRequestDetailsFromQuery()
+		}
+	},
+)
+
+function onRequestRowClick(_event: Event, row: { item: Request }): void {
+	void requestsStore.openRequestDetailsDialog(row.item)
+}
 
 function onChangePage(nextPage: number): void {
 	void requestsStore.setPage(nextPage)
@@ -56,6 +96,7 @@ function onSubmitEditedRequest(justification: string): void {
 function onConfirmCancelRequest(): void {
 	void requestsStore.confirmCancelRequest()
 }
+
 </script>
 
 <template>
@@ -142,6 +183,7 @@ function onConfirmCancelRequest(): void {
 			item-value="id"
 			no-data-text="Нет заявок"
 			@update:sort-by="requestsStore.setSortBy"
+			@click:row="onRequestRowClick"
 		>
 			<template #[`item.name`]="{ item }">
 				<LongTextCell :text="item.name" />
@@ -156,7 +198,10 @@ function onConfirmCancelRequest(): void {
 				/>
 			</template>
 			<template #[`item.actions`]="{ item }">
-				<div class="d-flex justify-center ga-2">
+				<div
+					class="d-flex justify-center ga-2"
+					@click.stop
+				>
 					<div>
 						<VBtn
 							aria-label="Редактировать"
@@ -210,6 +255,7 @@ function onConfirmCancelRequest(): void {
 		</template>
 	</PageLayout>
 
+	<RequestDetailsDialog />
 	<RequestEditDialog
 		v-model="isRequestEditDialogOpen"
 		:request="selectedRequest"

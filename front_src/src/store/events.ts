@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { exportAvailableEventsExcel, getAvailableEventFilters, getAvailableEventsData } from '@/api/events'
+import { exportAvailableEventsExcel, getAvailableEventData, getAvailableEventFilters, getAvailableEventsData } from '@/api/events'
+import { useRequestsStore } from '@/store/requests'
 import type { ApiExportRequestParams } from '@/model/api'
 import type { AvailableEvent, AvailableEventFilters } from '@/model/events'
 
@@ -25,6 +26,9 @@ export const useEventsStore = defineStore('events', () => {
 		startDate: [],
 		finishDate: [],
 	})
+	const viewedEvent = ref<AvailableEvent | null>(null)
+	const isEventDetailsDialogOpen = ref(false)
+	const isEventDetailsLoadErrorOpen = ref(false)
 
 	const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value) || 1))
 	const sortBy = computed(() => {
@@ -92,10 +96,12 @@ export const useEventsStore = defineStore('events', () => {
 		field: keyof AvailableEventFilters,
 		value: string[] | null,
 	): Promise<void> {
-		await setSelectedFilters({
+		selectedFilters.value = {
 			...selectedFilters.value,
 			[field]: (value ?? []).filter((item) => item !== ''),
-		})
+		}
+		page.value = 1
+		await loadEvents()
 	}
 
 	async function setPage(nextPage: number): Promise<void> {
@@ -109,32 +115,67 @@ export const useEventsStore = defineStore('events', () => {
 		await loadEvents()
 	}
 
-	async function setSort(
-		nextSortField: string | undefined,
-		nextSortDirection: 'asc' | 'desc' | undefined,
-	): Promise<void> {
-		sortField.value = nextSortField
-		sortDirection.value = nextSortDirection
-		await loadEvents()
-	}
-
 	async function setSortBy(
 		nextSortBy: { key: string; order?: boolean | 'asc' | 'desc' }[],
 	): Promise<void> {
 		const nextSort = nextSortBy[0]
 
 		if (nextSort == null) {
-			await setSort(undefined, undefined)
+			sortField.value = undefined
+			sortDirection.value = undefined
+		}
+		else {
+			sortField.value = nextSort.key
+			sortDirection.value = nextSort.order === 'desc' ? 'desc' : 'asc'
+		}
+
+		await loadEvents()
+	}
+
+	async function openEventDetailsById(eventId: string): Promise<void> {
+		if (eventId === '') {
 			return
 		}
 
-		await setSort(nextSort.key, nextSort.order === 'desc' ? 'desc' : 'asc')
+		viewedEvent.value = null
+		isEventDetailsDialogOpen.value = false
+		isEventDetailsLoadErrorOpen.value = false
+
+		try {
+			const response = await getAvailableEventData({ id: eventId })
+
+			if (response.result == null) {
+				isEventDetailsLoadErrorOpen.value = true
+				return
+			}
+
+			viewedEvent.value = response.result
+			isEventDetailsDialogOpen.value = true
+		}
+		catch {
+			isEventDetailsLoadErrorOpen.value = true
+		}
 	}
 
-	async function setSelectedFilters(nextFilters: AvailableEventFilters): Promise<void> {
-		selectedFilters.value = nextFilters
-		page.value = 1
-		await loadEvents()
+	async function openEventDetailsDialog(event: AvailableEvent): Promise<void> {
+		const eventId = event.id
+
+		if (eventId == null || eventId === '') {
+			return
+		}
+
+		await openEventDetailsById(eventId)
+	}
+
+	function applyFromEventDetails(): void {
+		const event = viewedEvent.value
+
+		if (event == null || event.id == null || event.id === '') {
+			return
+		}
+
+		isEventDetailsDialogOpen.value = false
+		useRequestsStore().openRequestDialog(event)
 	}
 
 	return {
@@ -143,11 +184,11 @@ export const useEventsStore = defineStore('events', () => {
 		page,
 		pageSize,
 		pageCount,
-		sortField,
-		sortDirection,
 		sortBy,
-		selectedFilters,
 		filterOptions,
+		viewedEvent,
+		isEventDetailsDialogOpen,
+		isEventDetailsLoadErrorOpen,
 		loadEvents,
 		loadFilterOptions,
 		exportExcel,
@@ -155,8 +196,9 @@ export const useEventsStore = defineStore('events', () => {
 		setFilterField,
 		setPage,
 		setPageSize,
-		setSort,
 		setSortBy,
-		setSelectedFilters,
+		openEventDetailsById,
+		openEventDetailsDialog,
+		applyFromEventDetails,
 	}
 })

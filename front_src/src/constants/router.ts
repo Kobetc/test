@@ -24,3 +24,11 @@ export const Routes = {
 		nav: true,
 	},
 } as const
+
+export const EventsRouteQuery = {
+	EventId: 'eventId',
+} as const
+
+export const MyRequestsRouteQuery = {
+	RequestId: 'requestId',
+} as const

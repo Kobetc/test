@@ -1,6 +1,14 @@
 import { apiListCall, apiObjectCall } from '@/api/client'
-import type { ApiExportRequestParams, ApiListRequestParams, ApiResponse, ExcelFile } from '@/model/api'
+import type { ApiExportRequestParams, ApiListRequestParams, ApiObjectRequest, ApiResponse, ExcelFile } from '@/model/api'
 import type { CancelRequestParams, CreatedRequest, CreateRequestParams, Request, RequestFilters, UpdateRequestParams } from '@/model/request'
+
+export function getRequestData(request: ApiObjectRequest): Promise<ApiResponse<Request>> {
+	return apiObjectCall<Request>({
+		class: 'requests',
+		action: 'getRequestData',
+		data: request,
+	})
+}
 
 export function getRequestsData(
 	request: ApiListRequestParams<RequestFilters>,

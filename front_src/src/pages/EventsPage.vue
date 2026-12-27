@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
 import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
+import EventDetailsDialog from '@/components/event-details-dialog/EventDetailsDialog.vue'
 import RequestCreateDialog from '@/components/request-create-dialog/RequestCreateDialog.vue'
-import { Routes } from '@/constants/router'
+import { EventsRouteQuery, Routes } from '@/constants/router'
+import { getRouteQueryParam } from '@/lib/route-query'
 import { useEventsStore } from '@/store/events'
 import { useRequestsStore } from '@/store/requests'
+import type { AvailableEvent } from '@/model/events'
 import type { DataTableHeader } from 'vuetify'
 
 const headers: DataTableHeader[] = [
@@ -21,15 +25,36 @@ const headers: DataTableHeader[] = [
 	{ title: '', key: 'apply', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
 ]
 
+const route = useRoute()
 const eventsStore = useEventsStore()
 const requestsStore = useRequestsStore()
 const { items, page, pageSize, pageCount, total, sortBy, filterOptions } = storeToRefs(eventsStore)
 const { isRequestDialogOpen, selectedEvent } = storeToRefs(requestsStore)
 
+function openEventDetailsFromQuery(): void {
+	const eventId = getRouteQueryParam(route.query, EventsRouteQuery.EventId)
+
+	if (eventId == null) {
+		return
+	}
+
+	void eventsStore.openEventDetailsById(eventId)
+}
+
 onMounted(() => {
 	void eventsStore.loadEvents()
 	void eventsStore.loadFilterOptions()
+	openEventDetailsFromQuery()
 })
+
+watch(
+	() => route.query[EventsRouteQuery.EventId],
+	() => {
+		if (route.name === Routes.Events.name) {
+			openEventDetailsFromQuery()
+		}
+	},
+)
 
 function onChangePage(nextPage: number): void {
 	void eventsStore.setPage(nextPage)
@@ -49,6 +74,10 @@ function onSaveDraft(justification: string): void {
 
 function onSubmitRequest(justification: string): void {
 	void requestsStore.submitRequest(justification)
+}
+
+function onEventRowClick(_event: Event, row: { item: AvailableEvent }): void {
+	void eventsStore.openEventDetailsDialog(row.item)
 }
 </script>
 
@@ -121,6 +150,7 @@ function onSubmitRequest(justification: string): void {
 			item-value="id"
 			no-data-text="Нет доступных мероприятий"
 			@update:sort-by="eventsStore.setSortBy"
+			@click:row="onEventRowClick"
 		>
 			<template #[`item.name`]="{ item }">
 				<LongTextCell :text="item.name" />
@@ -129,7 +159,10 @@ function onSubmitRequest(justification: string): void {
 				<LongTextCell :text="item.provider" />
 			</template>
 			<template #[`item.apply`]="{ item }">
-				<div class="d-flex justify-center">
+				<div
+					class="d-flex justify-center"
+					@click.stop
+				>
 					<VBtn
 						color="primary"
 						:disabled="!!item.existRequestId"
@@ -161,6 +194,7 @@ function onSubmitRequest(justification: string): void {
 		</template>
 	</PageLayout>
 
+	<EventDetailsDialog />
 	<RequestCreateDialog
 		v-model="isRequestDialogOpen"
 		:event="selectedEvent"

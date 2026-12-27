@@ -1,27 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { cancelRequest as cancelRequestApi, createRequest as createRequestApi, exportRequestsExcel, getRequestFilters, getRequestsData, updateRequest as updateRequestApi } from '@/api/request'
+import { cancelRequest as cancelRequestApi, createRequest as createRequestApi, exportRequestsExcel, getRequestData, getRequestFilters, getRequestsData, updateRequest as updateRequestApi } from '@/api/request'
 import { RequestWorkflowState } from '@/constants/request'
 import type { ApiExportRequestParams } from '@/model/api'
 import type { AvailableEvent } from '@/model/events'
 import type { CreatedRequest, CreateRequestParams, Request, RequestFilters, RequestWorkflowState as RequestWorkflowStateCode } from '@/model/request'
 import { useEventsStore } from '@/store/events'
-
-function emptyRequestFilters(): RequestFilters {
-	return {
-		name: [],
-		provider: [],
-		cost: [],
-		startDate: [],
-		finishDate: [],
-		createDate: [],
-		workflowStateName: [],
-	}
-}
-
-function toFilterValues(values: string[] | null): string[] {
-	return (values ?? []).map((value) => value ?? '').filter((value) => value !== '')
-}
 
 export const useRequestsStore = defineStore('requests', () => {
 	const items = ref<Request[]>([])
@@ -30,11 +14,30 @@ export const useRequestsStore = defineStore('requests', () => {
 	const pageSize = ref(10)
 	const sortField = ref<string | undefined>(undefined)
 	const sortDirection = ref<'asc' | 'desc' | undefined>(undefined)
-	const selectedFilters = ref<RequestFilters>(emptyRequestFilters())
-	const filterOptions = ref<RequestFilters>(emptyRequestFilters())
+	const selectedFilters = ref<RequestFilters>({
+		name: [],
+		provider: [],
+		cost: [],
+		startDate: [],
+		finishDate: [],
+		createDate: [],
+		workflowStateName: [],
+	})
+	const filterOptions = ref<RequestFilters>({
+		name: [],
+		provider: [],
+		cost: [],
+		startDate: [],
+		finishDate: [],
+		createDate: [],
+		workflowStateName: [],
+	})
 	const selectedEvent = ref<AvailableEvent | null>(null)
 	const isRequestDialogOpen = ref(false)
 	const selectedRequest = ref<Request | null>(null)
+	const viewedRequest = ref<Request | null>(null)
+	const isRequestDetailsDialogOpen = ref(false)
+	const isRequestDetailsLoadErrorOpen = ref(false)
 	const isRequestEditDialogOpen = ref(false)
 	const isRequestCancelDialogOpen = ref(false)
 
@@ -47,7 +50,7 @@ export const useRequestsStore = defineStore('requests', () => {
 		return [{ key: sortField.value, order: sortDirection.value }]
 	})
 
-	function getListParams(): ApiExportRequestParams<RequestFilters> {
+	function getCommonRequestParams(): ApiExportRequestParams<RequestFilters> {
 		return {
 			sortField: sortField.value,
 			sortDirection: sortDirection.value,
@@ -65,7 +68,7 @@ export const useRequestsStore = defineStore('requests', () => {
 		const response = await getRequestsData({
 			page: page.value,
 			pageSize: pageSize.value,
-			...getListParams(),
+			...getCommonRequestParams(),
 		})
 
 		items.value = response.result ?? []
@@ -73,7 +76,7 @@ export const useRequestsStore = defineStore('requests', () => {
 	}
 
 	async function exportExcel(): Promise<void> {
-		const response = await exportRequestsExcel(getListParams())
+		const response = await exportRequestsExcel(getCommonRequestParams())
 		const downloadUrl = response.result?.download_url ?? ''
 
 		if (downloadUrl === '') {
@@ -90,13 +93,13 @@ export const useRequestsStore = defineStore('requests', () => {
 		const response = await getRequestFilters()
 
 		filterOptions.value = {
-			name: toFilterValues(response.result?.name ?? []),
-			provider: toFilterValues(response.result?.provider ?? []),
-			cost: toFilterValues(response.result?.cost ?? []),
-			startDate: toFilterValues(response.result?.startDate ?? []),
-			finishDate: toFilterValues(response.result?.finishDate ?? []),
-			createDate: toFilterValues(response.result?.createDate ?? []),
-			workflowStateName: toFilterValues(response.result?.workflowStateName ?? []),
+			name: (response.result?.name ?? []).map((value) => value ?? '').filter((value) => value !== ''),
+			provider: (response.result?.provider ?? []).map((value) => value ?? '').filter((value) => value !== ''),
+			cost: (response.result?.cost ?? []).map((value) => value ?? '').filter((value) => value !== ''),
+			startDate: (response.result?.startDate ?? []).map((value) => value ?? '').filter((value) => value !== ''),
+			finishDate: (response.result?.finishDate ?? []).map((value) => value ?? '').filter((value) => value !== ''),
+			createDate: (response.result?.createDate ?? []).map((value) => value ?? '').filter((value) => value !== ''),
+			workflowStateName: (response.result?.workflowStateName ?? []).map((value) => value ?? '').filter((value) => value !== ''),
 		}
 	}
 
@@ -108,10 +111,12 @@ export const useRequestsStore = defineStore('requests', () => {
 		field: keyof RequestFilters,
 		value: string[] | null,
 	): Promise<void> {
-		await setSelectedFilters({
+		selectedFilters.value = {
 			...selectedFilters.value,
 			[field]: (value ?? []).filter((item) => item !== ''),
-		})
+		}
+		page.value = 1
+		await loadRequests()
 	}
 
 	async function setPage(nextPage: number): Promise<void> {
@@ -125,31 +130,20 @@ export const useRequestsStore = defineStore('requests', () => {
 		await loadRequests()
 	}
 
-	async function setSort(
-		nextSortField: string | undefined,
-		nextSortDirection: 'asc' | 'desc' | undefined,
-	): Promise<void> {
-		sortField.value = nextSortField
-		sortDirection.value = nextSortDirection
-		await loadRequests()
-	}
-
 	async function setSortBy(
 		nextSortBy: { key: string; order?: boolean | 'asc' | 'desc' }[],
 	): Promise<void> {
 		const nextSort = nextSortBy[0]
 
 		if (nextSort == null) {
-			await setSort(undefined, undefined)
-			return
+			sortField.value = undefined
+			sortDirection.value = undefined
+		}
+		else {
+			sortField.value = nextSort.key
+			sortDirection.value = nextSort.order === 'desc' ? 'desc' : 'asc'
 		}
 
-		await setSort(nextSort.key, nextSort.order === 'desc' ? 'desc' : 'asc')
-	}
-
-	async function setSelectedFilters(nextFilters: RequestFilters): Promise<void> {
-		selectedFilters.value = nextFilters
-		page.value = 1
 		await loadRequests()
 	}
 
@@ -160,10 +154,6 @@ export const useRequestsStore = defineStore('requests', () => {
 
 		selectedEvent.value = event
 		isRequestDialogOpen.value = true
-	}
-
-	function setRequestDialogOpen(isOpen: boolean): void {
-		isRequestDialogOpen.value = isOpen
 	}
 
 	async function createRequest(request: CreateRequestParams): Promise<CreatedRequest | null> {
@@ -199,6 +189,41 @@ export const useRequestsStore = defineStore('requests', () => {
 		await createRequestForSelectedEvent(justification, RequestWorkflowState.OnApprove)
 	}
 
+	async function openRequestDetailsById(requestId: string): Promise<void> {
+		if (requestId === '') {
+			return
+		}
+
+		viewedRequest.value = null
+		isRequestDetailsDialogOpen.value = false
+		isRequestDetailsLoadErrorOpen.value = false
+
+		try {
+			const response = await getRequestData({ id: requestId })
+
+			if (response.result == null) {
+				isRequestDetailsLoadErrorOpen.value = true
+				return
+			}
+
+			viewedRequest.value = response.result
+			isRequestDetailsDialogOpen.value = true
+		}
+		catch {
+			isRequestDetailsLoadErrorOpen.value = true
+		}
+	}
+
+	async function openRequestDetailsDialog(request: Request): Promise<void> {
+		const requestId = request.id
+
+		if (requestId == null || requestId === '') {
+			return
+		}
+
+		await openRequestDetailsById(requestId)
+	}
+
 	function openRequestEditDialog(request: Request): void {
 		if (request.id == null || request.id === '' || request.workflowState !== RequestWorkflowState.Draft) {
 			return
@@ -206,10 +231,6 @@ export const useRequestsStore = defineStore('requests', () => {
 
 		selectedRequest.value = request
 		isRequestEditDialogOpen.value = true
-	}
-
-	function setRequestEditDialogOpen(isOpen: boolean): void {
-		isRequestEditDialogOpen.value = isOpen
 	}
 
 	function openRequestCancelDialog(request: Request): void {
@@ -221,8 +242,28 @@ export const useRequestsStore = defineStore('requests', () => {
 		isRequestCancelDialogOpen.value = true
 	}
 
-	function setRequestCancelDialogOpen(isOpen: boolean): void {
-		isRequestCancelDialogOpen.value = isOpen
+	function editFromRequestDetails(): void {
+		const request = viewedRequest.value
+
+		isRequestDetailsDialogOpen.value = false
+
+		if (request == null) {
+			return
+		}
+
+		openRequestEditDialog(request)
+	}
+
+	function cancelFromRequestDetails(): void {
+		const request = viewedRequest.value
+
+		isRequestDetailsDialogOpen.value = false
+
+		if (request == null) {
+			return
+		}
+
+		openRequestCancelDialog(request)
 	}
 
 	async function updateSelectedRequest(
@@ -272,14 +313,14 @@ export const useRequestsStore = defineStore('requests', () => {
 		page,
 		pageSize,
 		pageCount,
-		sortField,
-		sortDirection,
 		sortBy,
-		selectedFilters,
 		filterOptions,
 		selectedEvent,
 		isRequestDialogOpen,
 		selectedRequest,
+		viewedRequest,
+		isRequestDetailsDialogOpen,
+		isRequestDetailsLoadErrorOpen,
 		isRequestEditDialogOpen,
 		isRequestCancelDialogOpen,
 		loadRequests,
@@ -289,18 +330,16 @@ export const useRequestsStore = defineStore('requests', () => {
 		setFilterField,
 		setPage,
 		setPageSize,
-		setSort,
 		setSortBy,
-		setSelectedFilters,
 		openRequestDialog,
-		setRequestDialogOpen,
-		createRequest,
 		saveDraft,
 		submitRequest,
+		openRequestDetailsById,
+		openRequestDetailsDialog,
 		openRequestEditDialog,
-		setRequestEditDialogOpen,
 		openRequestCancelDialog,
-		setRequestCancelDialogOpen,
+		editFromRequestDetails,
+		cancelFromRequestDetails,
 		saveEditedDraft,
 		submitEditedRequest,
 		confirmCancelRequest,
