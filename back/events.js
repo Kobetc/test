@@ -6,7 +6,10 @@ function dispatch(sAction, data) {
 
 	var result;
 
-	if (sAction == "getAvailableEventsData") {
+	if (sAction == "getAvailableEventData") {
+		result = getAvailableEventData(data);
+	}
+	else if (sAction == "getAvailableEventsData") {
 		result = getAvailableEventsData(data);
 	}
 	else if (sAction == "getAvailableEventFilters") {
@@ -284,6 +287,52 @@ function getAvailableEventsData(data)
 	"));
 	
 	return arrAvailableEvents;
+}
+
+function getAvailableEventData(data)
+{
+	var iYear = 0;
+	var iPersonId = 0;
+	var iEventId = 0;
+	var catEvent;
+	var sFromSql = "";
+
+	iEventId = OptInt(data.GetOptProperty("id", 0), 0);
+	if (iEventId == 0)
+	{
+		throw "Мероприятие не указано";
+	}
+
+	iYear = getAvailableEventsYear();
+	iPersonId = OptInt(curUserID, 0);
+
+	sFromSql = StrReplace(getAvailableEventsFromSql(iYear), "WHERE", "LEFT JOIN person_requests AS prqs ON prqs.object_id=evs.id \
+		WHERE");
+
+	catEvent = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @event_id bigint=" + iEventId + "; \
+		WITH person_requests AS ( \
+			SELECT \
+				object_id=rqs.object_id, \
+				existRequestId=rqs.id \
+			FROM requests AS rqs \
+			WHERE \
+				rqs.person_id=@person_id \
+				AND rqs.workflow_state<>'rejected' \
+		) \
+		" + getAvailableEventsSelectSql() + ", \
+			existRequestId=prqs.existRequestId \
+		" + sFromSql + " \
+			AND evs.id=@event_id \
+	"));
+
+	if (catEvent == undefined)
+	{
+		throw "Мероприятие не найдено";
+	}
+
+	return catEvent;
 }
 
 function getAvailableEventsExcelRows(data)

@@ -9,6 +9,9 @@ function dispatch(sAction, data) {
 	if (sAction == "createRequest") {
 		result = createRequest(data);
 	}
+	else if (sAction == "getRequestData") {
+		result = getRequestData(data);
+	}
 	else if (sAction == "getRequestsData") {
 		result = getRequestsData(data);
 	}
@@ -346,6 +349,43 @@ function getRequestsData(data)
 	"));
 
 	return arrRequests;
+}
+
+function getRequestData(data)
+{
+	var iYear = 0;
+	var iPersonId = 0;
+	var iRequestId = 0;
+	var catRequest;
+
+	iRequestId = OptInt(data.GetOptProperty("id", 0), 0);
+	if (iRequestId == 0)
+	{
+		throw "Заявка не указана";
+	}
+
+	iPersonId = OptInt(curUserID, 0);
+	if (iPersonId == 0)
+	{
+		throw "Текущий сотрудник не определен";
+	}
+
+	iYear = getRequestsYear();
+
+	catRequest = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @request_id bigint=" + iRequestId + "; \
+		" + getRequestsSelectSql() + " \
+		" + getRequestsFromSql(iYear) + " \
+			AND rqs.id=@request_id \
+	"));
+
+	if (catRequest == undefined)
+	{
+		throw "Заявка не найдена";
+	}
+
+	return catRequest;
 }
 
 function getRequestFilters(data)

@@ -70,7 +70,7 @@ function onConfirm(): void {
 					variant="outlined"
 					auto-grow
 					rows="3"
-					readonly
+					disabled
 				/>
 			</VCardText>
 			<VCardActions>

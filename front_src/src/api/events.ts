@@ -1,6 +1,16 @@
 import { apiListCall, apiObjectCall } from '@/api/client'
-import type { ApiExportRequestParams, ApiListRequestParams, ApiResponse, ExcelFile } from '@/model/api'
+import type { ApiExportRequestParams, ApiListRequestParams, ApiObjectRequest, ApiResponse, ExcelFile } from '@/model/api'
 import type { AvailableEvent, AvailableEventFilters } from '@/model/events'
+
+export function getAvailableEventData(
+	request: ApiObjectRequest,
+): Promise<ApiResponse<AvailableEvent>> {
+	return apiObjectCall<AvailableEvent>({
+		class: 'events',
+		action: 'getAvailableEventData',
+		data: request,
+	})
+}
 
 export function getAvailableEventsData(
 	request: ApiListRequestParams<AvailableEventFilters>,
