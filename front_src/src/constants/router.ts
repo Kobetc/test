@@ -23,6 +23,12 @@ export const Routes = {
 		title: 'Мои заявки',
 		nav: true,
 	},
+	AllRequests: {
+		path: '/all-requests',
+		name: 'all-requests',
+		title: 'Все заявки',
+		nav: true,
+	},
 } as const
 
 export const EventsRouteQuery = {

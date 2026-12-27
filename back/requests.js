@@ -33,6 +33,48 @@ function dispatch(sAction, data) {
 	return result;
 }
 
+function getCollaboratorFullname(iPersonId)
+{
+	var docPerson;
+	var sFullname;
+
+	sFullname = "";
+	if (OptInt(iPersonId, 0) > 0)
+	{
+		docPerson = tools.open_doc(iPersonId);
+		if (docPerson != undefined)
+		{
+			sFullname = String(docPerson.TopElem.fullname);
+		}
+	}
+
+	return sFullname;
+}
+
+function writeRequestWorkflowLogEntry(teRequest, iPersonId, sBeginState, sFinishState)
+{
+	var feLogEntry;
+	var sPersonFullname;
+
+	sBeginState = Trim(String(sBeginState));
+	sFinishState = String(sFinishState);
+	sPersonFullname = getCollaboratorFullname(iPersonId);
+
+	feLogEntry = teRequest.workflow_log_entrys.AddChild();
+	feLogEntry.create_date = Date();
+	feLogEntry.person_id = iPersonId;
+	feLogEntry.person_fullname = sPersonFullname;
+	if (sBeginState != "")
+	{
+		feLogEntry.begin_state = sBeginState;
+	}
+	feLogEntry.finish_state = sFinishState;
+	feLogEntry.submited = 0;
+
+	teRequest.workflow_state = sFinishState;
+	teRequest.workflow_state_name = teRequest.get_workflow_state_name(null);
+	teRequest.set_workflow_state_last_date(null);
+}
 
 function createRequest(data)
 {
@@ -148,8 +190,8 @@ function createRequest(data)
 	tools.object_filling("event", teRequest, iEventId);
 	teRequest.status_id = "active";
 	teRequest.custom_elems.ObtainChildByKey("justification").value = sJustification;
-	
-	docRequest.Save();
+
+	teRequest.status_id = "active";
 
 	if (sWorkflowState == "on_approve")
 	{
@@ -186,8 +228,13 @@ function createRequest(data)
 		// 	throw "Не удалось отправить заявку на согласование";
 		// }
 
-		teRequest.status_id = "active";
-		teRequest.workflow_state = "on_approve";
+	}
+
+	docRequest.Save();
+
+	if (sWorkflowState == "on_approve")
+	{
+		writeRequestWorkflowLogEntry(teRequest, iPersonId, String(teRequest.workflow_state), "on_approve");
 		docRequest.Save();
 	}
 
@@ -541,6 +588,7 @@ function updateRequest(data)
 	var iRequestId = 0;
 	var sJustification = "";
 	var sWorkflowState = "";
+	var sBeginState = "";
 	var iPersonId = 0;
 	var iWorkflowId = 0;
 	var docRequest;
@@ -596,12 +644,9 @@ function updateRequest(data)
 
 	teRequest.custom_elems.ObtainChildByKey("justification").value = sJustification;
 
-	if (sWorkflowState == "draft")
-	{
-		teRequest.status_id = "active";
-		teRequest.workflow_state = sWorkflowState;
-	}
-	else
+	teRequest.status_id = "active";
+
+	if (sWorkflowState == "on_approve")
 	{
 		// TODO: вызывать действие ДО send, когда действия начнут работать
 		// iWorkflowId = OptInt(teRequest.workflow_id, 0);
@@ -636,9 +681,10 @@ function updateRequest(data)
 		// 	throw "Не удалось отправить заявку на согласование";
 		// }
 
-		teRequest.status_id = "active";
-		teRequest.workflow_state = "on_approve";
 	}
+
+	sBeginState = String(teRequest.workflow_state);
+	writeRequestWorkflowLogEntry(teRequest, iPersonId, sBeginState, sWorkflowState);
 
 	docRequest.Save();
 
@@ -652,6 +698,7 @@ function cancelRequest(data)
 {
 	var iRequestId = 0;
 	var iPersonId = 0;
+	var sBeginState = "";
 	var iWorkflowId = 0;
 	var docRequest;
 	var teRequest;
@@ -726,7 +773,8 @@ function cancelRequest(data)
 	// }
 
 	teRequest.status_id = "active";
-	teRequest.workflow_state = "cancelled";
+	sBeginState = String(teRequest.workflow_state);
+	writeRequestWorkflowLogEntry(teRequest, iPersonId, sBeginState, "cancelled");
 
 	docRequest.Save();
 

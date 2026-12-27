@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RequestStatusColor } from '@/constants/request'
+import { getRequestStatusName, RequestStatusColor } from '@/constants/request'
 
 const props = defineProps<{
 	workflowState: string | null
-	text: string | null
 }>()
+
+const label = computed(() => getRequestStatusName(props.workflowState))
 
 const color = computed(() => {
 	const workflowState = props.workflowState ?? ''
@@ -24,6 +25,6 @@ const color = computed(() => {
 		size="small"
 		variant="tonal"
 	>
-		{{ text }}
+		{{ label }}
 	</VChip>
 </template>

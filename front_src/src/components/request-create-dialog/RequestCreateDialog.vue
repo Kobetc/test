@@ -16,6 +16,12 @@ const emit = defineEmits<{
 const justification = ref('')
 
 const canSubmit = computed(() => justification.value.trim() !== '')
+const saveDraftTooltipText = computed(() =>
+	canSubmit.value ? 'Сохранить как Черновик' : 'Укажите обоснование',
+)
+const submitTooltipText = computed(() =>
+	canSubmit.value ? 'Отправить на Согласование' : 'Укажите обоснование',
+)
 const eventFields = computed(() => [
 	{ label: 'Название', value: props.event?.name ?? '' },
 	{ label: 'Провайдер', value: props.event?.provider ?? '' },
@@ -76,7 +82,7 @@ function onSubmit(): void {
 				</VList>
 				<VTextarea
 					v-model="justification"
-					label="Обоснование"
+					label="Обоснование *"
 					variant="outlined"
 					auto-grow
 					rows="3"
@@ -90,21 +96,35 @@ function onSubmit(): void {
 				>
 					Отмена
 				</VBtn>
-				<VBtn
-					variant="outlined"
-					:disabled="!canSubmit"
-					@click="onSaveDraft"
-				>
-					Сохранить как Черновик
-				</VBtn>
-				<VBtn
-					color="primary"
-					variant="flat"
-					:disabled="!canSubmit"
-					@click="onSubmit"
-				>
-					Отправить на Согласование
-				</VBtn>
+				<div>
+					<VBtn
+						variant="outlined"
+						:disabled="!canSubmit"
+						@click="onSaveDraft"
+					>
+						Сохранить как Черновик
+					</VBtn>
+					<VTooltip
+						activator="parent"
+						location="top"
+						:text="saveDraftTooltipText"
+					/>
+				</div>
+				<div>
+					<VBtn
+						color="primary"
+						variant="flat"
+						:disabled="!canSubmit"
+						@click="onSubmit"
+					>
+						Отправить на Согласование
+					</VBtn>
+					<VTooltip
+						activator="parent"
+						location="top"
+						:text="submitTooltipText"
+					/>
+				</div>
 			</VCardActions>
 		</VCard>
 	</VDialog>

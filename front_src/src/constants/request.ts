@@ -26,3 +26,25 @@ export const RequestStatusColor = {
 	[RequestStatus.Rejected]: 'error',
 	[RequestStatus.Cancelled]: 'error',
 } as const
+
+export const RequestStatusName = {
+	[RequestStatus.Draft]: 'Черновик',
+	[RequestStatus.OnApprove]: 'На согласовании',
+	[RequestStatus.ApprovedBoss]: 'Согласовано Руководителем',
+	[RequestStatus.ApprovedEdu]: 'Согласовано Отделом Обучения',
+	[RequestStatus.Rejected]: 'Отклонено',
+	[RequestStatus.Cancelled]: 'Отменена',
+	[RequestStatus.Paid]: 'Оплачено',
+	[RequestStatus.InTraining]: 'На обучении',
+	[RequestStatus.TrainingDone]: 'Обучение пройдено',
+} as const satisfies Record<(typeof RequestStatus)[keyof typeof RequestStatus], string>
+
+export function getRequestStatusName(workflowState: string | null): string {
+	const code = workflowState ?? ''
+
+	if (code in RequestStatusName) {
+		return RequestStatusName[code as keyof typeof RequestStatusName]
+	}
+
+	return code
+}
