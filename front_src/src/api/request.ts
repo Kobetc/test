@@ -1,6 +1,34 @@
 import { apiListCall, apiObjectCall } from '@/api/client'
 import type { ApiExportRequestParams, ApiListRequestParams, ApiObjectRequest, ApiResponse, ExcelFile } from '@/model/api'
+import type { AllRequestFilters, AllRequestListItem } from '@/model/all_request'
 import type { CancelRequestParams, CreatedRequest, CreateRequestParams, Request, RequestFilters, UpdateRequestParams } from '@/model/request'
+
+export function getAllRequestsData(
+	request: ApiListRequestParams<AllRequestFilters>,
+): Promise<ApiResponse<AllRequestListItem[]>> {
+	return apiListCall<AllRequestListItem>({
+		class: 'all_requests',
+		action: 'getRequestsData',
+		data: request,
+	})
+}
+
+export function getAllRequestFilters(): Promise<ApiResponse<AllRequestFilters>> {
+	return apiObjectCall<AllRequestFilters>({
+		class: 'all_requests',
+		action: 'getRequestFilters',
+	})
+}
+
+export function exportAllRequestsExcel(
+	request: ApiExportRequestParams<AllRequestFilters>,
+): Promise<ApiResponse<ExcelFile>> {
+	return apiObjectCall<ExcelFile>({
+		class: 'all_requests',
+		action: 'exportRequestsExcel',
+		data: request,
+	})
+}
 
 export function getRequestData(request: ApiObjectRequest): Promise<ApiResponse<Request>> {
 	return apiObjectCall<Request>({

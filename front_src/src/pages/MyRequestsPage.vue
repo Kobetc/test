@@ -192,10 +192,7 @@ function onConfirmCancelRequest(): void {
 				<LongTextCell :text="item.provider" />
 			</template>
 			<template #[`item.workflowStateName`]="{ item }">
-				<RequestStatusChip
-					:workflow-state="item.workflowState"
-					:text="item.workflowStateName"
-				/>
+				<RequestStatusChip :workflow-state="item.workflowState" />
 			</template>
 			<template #[`item.actions`]="{ item }">
 				<div
