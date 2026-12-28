@@ -6,10 +6,7 @@ function dispatch(sAction, data) {
 
 	var result;
 
-	if (sAction == "createRequest") {
-		result = createRequest(data);
-	}
-	else if (sAction == "getRequestData") {
+	if (sAction == "getRequestData") {
 		result = getRequestData(data);
 	}
 	else if (sAction == "getRequestsData") {
@@ -21,6 +18,9 @@ function dispatch(sAction, data) {
 	else if (sAction == "exportRequestsExcel") {
 		result = exportRequestsExcel(data);
 	}
+	else if (sAction == "createRequest") {
+		result = createRequest(data);
+	}
 	else if (sAction == "updateRequest") {
 		result = updateRequest(data);
 	}
@@ -31,217 +31,6 @@ function dispatch(sAction, data) {
 	EnableLog(sLog, false)
 
 	return result;
-}
-
-function getCollaboratorFullname(iPersonId)
-{
-	var docPerson;
-	var sFullname;
-
-	sFullname = "";
-	if (OptInt(iPersonId, 0) > 0)
-	{
-		docPerson = tools.open_doc(iPersonId);
-		if (docPerson != undefined)
-		{
-			sFullname = String(docPerson.TopElem.fullname);
-		}
-	}
-
-	return sFullname;
-}
-
-function writeRequestWorkflowLogEntry(teRequest, iPersonId, sBeginState, sFinishState)
-{
-	var feLogEntry;
-	var sPersonFullname;
-
-	sBeginState = Trim(String(sBeginState));
-	sFinishState = String(sFinishState);
-	sPersonFullname = getCollaboratorFullname(iPersonId);
-
-	feLogEntry = teRequest.workflow_log_entrys.AddChild();
-	feLogEntry.create_date = Date();
-	feLogEntry.person_id = iPersonId;
-	feLogEntry.person_fullname = sPersonFullname;
-	if (sBeginState != "")
-	{
-		feLogEntry.begin_state = sBeginState;
-	}
-	feLogEntry.finish_state = sFinishState;
-	feLogEntry.submited = 0;
-
-	teRequest.workflow_state = sFinishState;
-	teRequest.workflow_state_name = teRequest.get_workflow_state_name(null);
-	teRequest.set_workflow_state_last_date(null);
-}
-
-function createRequest(data)
-{
-	var iEventId = 0;
-	var sJustification = "";
-	var sWorkflowState = "";
-	var iPersonId = 0;
-	var catRequestType = undefined;
-	var iRequestTypeId = 0;
-	var catExistingRequest = undefined;
-	var catEvent = undefined;
-	var dStartDate;
-	var iWorkflowId = 0;
-	var docRequest;
-	var teRequest;
-	var docWorkflow;
-	var teWorkflow;
-	var docUser;
-	var teUser;
-	var oWorkflowActionResult;
-	var iWorkflowError = 0;
-	var oData = new Object();
-
-	iEventId = OptInt(data.GetOptProperty("eventId", 0), 0);
-	if (iEventId == 0)
-	{
-		throw "Мероприятие не указано";
-	}
-
-	sJustification = Trim(String(data.GetOptProperty("justification", "")));
-	if (sJustification == "")
-	{
-		throw "Обоснование не указано";
-	}
-
-	sWorkflowState = Trim(String(data.GetOptProperty("workflowState", "")));
-	if (sWorkflowState != "draft" && sWorkflowState != "on_approve")
-	{
-		throw "Некорректный этап заявки";
-	}
-
-	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
-
-	catExistingRequest = ArrayOptFirstElem(XQuery("sql:\
-		DECLARE @person_id bigint=" + iPersonId + "; \
-		DECLARE @event_id bigint=" + iEventId + "; \
-		SELECT \
-			id=rqs.id \
-		FROM requests AS rqs \
-		WHERE \
-			rqs.person_id=@person_id \
-			AND rqs.object_id=@event_id \
-			AND rqs.workflow_state<>'rejected' \
-	"));
-	if (catExistingRequest != undefined)
-	{
-		throw "Заявка на это мероприятие уже существует";
-	}
-
-	catEvent = ArrayOptFirstElem(XQuery("sql:\
-		DECLARE @event_id bigint=" + iEventId + "; \
-		SELECT \
-			id=evs.id, \
-			status_id=evs.status_id, \
-			start_date=evs.start_date \
-		FROM events AS evs \
-		WHERE \
-			evs.id=@event_id \
-	"));
-	if (catEvent == undefined)
-	{
-		throw "Мероприятие не найдено";
-	}
-
-	if (String(catEvent.status_id) != "plan")
-	{
-		throw "Мероприятие недоступно для заявки";
-	}
-
-	dStartDate = OptDate(catEvent.start_date);
-	if (dStartDate == undefined || dStartDate <= Date())
-	{
-		throw "Дата начала мероприятия должна быть больше текущей даты";
-	}
-
-	catRequestType = ArrayOptFirstElem(XQuery("sql:\
-		SELECT \
-			id=rt.id \
-		FROM request_types AS rt \
-		WHERE \
-			rt.code='TEST_paid_training' \
-	"));
-	if (catRequestType == undefined)
-	{
-		throw "Тип заявки не найден";
-	}
-
-	iRequestTypeId = OptInt(catRequestType.id, 0);
-
-	docRequest = tools.new_doc_by_name("request", false);
-	docRequest.BindToDb();
-	teRequest = docRequest.TopElem;
-
-	teRequest.person_id = iPersonId;
-	tools.common_filling("collaborator", teRequest, iPersonId);
-	tools.common_filling("request_type", teRequest, iRequestTypeId);
-	teRequest.type = "event";
-	teRequest.object_id = iEventId;
-	tools.object_filling("event", teRequest, iEventId);
-	teRequest.status_id = "active";
-	teRequest.custom_elems.ObtainChildByKey("justification").value = sJustification;
-
-	teRequest.status_id = "active";
-
-	if (sWorkflowState == "on_approve")
-	{
-		// TODO: вызывать действие ДО send, когда действия начнут работать
-		// iWorkflowId = OptInt(teRequest.workflow_id, 0);
-		// if (iWorkflowId == 0)
-		// {
-		// 	throw "Документооборот заявки не определен";
-		// }
-		//
-		// docWorkflow = tools.open_doc(iWorkflowId);
-		// if (docWorkflow == undefined)
-		// {
-		// 	throw "Документооборот заявки не определен";
-		// }
-		//
-		// docUser = tools.open_doc(iPersonId);
-		// if (docUser == undefined)
-		// {
-		// 	throw "Текущий сотрудник не определен";
-		// }
-		//
-		// teWorkflow = docWorkflow.TopElem;
-		// teUser = docUser.TopElem;
-		// curObject = teRequest;
-		// curObjectID = docRequest.DocID;
-		// curUserID = Int(iPersonId);
-		// curUser = teUser;
-		//
-		// oWorkflowActionResult = tools.workflow_action_process(docRequest, "send", iWorkflowId, teWorkflow, null, true, null, teUser);
-		// iWorkflowError = OptInt(oWorkflowActionResult.GetOptProperty("error", 0), 0);
-		// if (iWorkflowError != 0)
-		// {
-		// 	throw "Не удалось отправить заявку на согласование";
-		// }
-
-	}
-
-	docRequest.Save();
-
-	if (sWorkflowState == "on_approve")
-	{
-		writeRequestWorkflowLogEntry(teRequest, iPersonId, String(teRequest.workflow_state), "on_approve");
-		docRequest.Save();
-	}
-
-	oData.id = String(docRequest.DocID);
-	oData.workflowState = String(teRequest.workflow_state);
-
-	return oData;
 }
 
 function getRequestsYear()
@@ -359,10 +148,7 @@ function getRequestsData(data)
 	var sFilterSql = "";
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	iYear = getRequestsYear();
 
@@ -406,16 +192,10 @@ function getRequestData(data)
 	var catRequest;
 
 	iRequestId = OptInt(data.GetOptProperty("id", 0), 0);
-	if (iRequestId == 0)
-	{
-		throw "Заявка не указана";
-	}
+	if (iRequestId == 0) throw "Заявка не указана";
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	iYear = getRequestsYear();
 
@@ -427,10 +207,7 @@ function getRequestData(data)
 			AND rqs.id=@request_id \
 	"));
 
-	if (catRequest == undefined)
-	{
-		throw "Заявка не найдена";
-	}
+	if (catRequest == undefined) throw "Заявка не найдена";
 
 	return catRequest;
 }
@@ -443,10 +220,7 @@ function getRequestFilters(data)
 	var oRequestFilters;
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	iYear = getRequestsYear();
 
@@ -481,10 +255,7 @@ function getRequestsExcelRows(data)
 	var i;
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	iYear = getRequestsYear();
 	sOrderBy = getRequestsOrderBy(data);
@@ -583,12 +354,147 @@ function exportRequestsExcel(data)
 	return oFile;
 }
 
+function createRequest(data)
+{
+	var iEventId = 0;
+	var sJustification = "";
+	var sWorkflowState = "";
+	var iPersonId = 0;
+	var catRequestType = undefined;
+	var iRequestTypeId = 0;
+	var catExistingRequest = undefined;
+	var catEvent = undefined;
+	var dStartDate;
+	var iWorkflowId = 0;
+	var docRequest;
+	var teRequest;
+	var docWorkflow;
+	var teWorkflow;
+	var docUser;
+	var teUser;
+	var oWorkflowActionResult;
+	var iWorkflowError = 0;
+	var bWorkflowBreak = false;
+	var sWorkflowError = "";
+	var oData = new Object();
+
+	iEventId = OptInt(data.GetOptProperty("eventId", 0), 0);
+	if (iEventId == 0) throw "Мероприятие не указано";
+
+	sJustification = Trim(String(data.GetOptProperty("justification", "")));
+	if (sJustification == "") throw "Обоснование не указано";
+
+	sWorkflowState = Trim(String(data.GetOptProperty("workflowState", "")));
+	if (sWorkflowState != "draft" && sWorkflowState != "on_approve") throw "Некорректный этап заявки";
+
+	iPersonId = OptInt(curUserID, 0);
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
+
+	catExistingRequest = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @event_id bigint=" + iEventId + "; \
+		SELECT \
+			id=rqs.id \
+		FROM requests AS rqs \
+		WHERE \
+			rqs.person_id=@person_id \
+			AND rqs.object_id=@event_id \
+			AND rqs.workflow_state<>'rejected' \
+	"));
+	if (catExistingRequest != undefined) throw "Заявка на это мероприятие уже существует";
+
+	catEvent = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @event_id bigint=" + iEventId + "; \
+		SELECT \
+			id=evs.id, \
+			status_id=evs.status_id, \
+			start_date=evs.start_date \
+		FROM events AS evs \
+		WHERE \
+			evs.id=@event_id \
+	"));
+	if (catEvent == undefined) throw "Мероприятие не найдено";
+
+	if (String(catEvent.status_id) != "plan") throw "Мероприятие недоступно для заявки";
+
+	dStartDate = OptDate(catEvent.start_date);
+	if (dStartDate == undefined || dStartDate <= Date()) throw "Дата начала мероприятия должна быть больше текущей даты";
+
+	catRequestType = ArrayOptFirstElem(XQuery("sql:\
+		SELECT \
+			id=rt.id \
+		FROM request_types AS rt \
+		WHERE \
+			rt.code='TEST_paid_training' \
+	"));
+	if (catRequestType == undefined) throw "Тип заявки не найден";
+
+	iRequestTypeId = OptInt(catRequestType.id, 0);
+
+	docRequest = tools.new_doc_by_name("request", false);
+	docRequest.BindToDb();
+	teRequest = docRequest.TopElem;
+
+	teRequest.person_id = iPersonId;
+	tools.common_filling("collaborator", teRequest, iPersonId);
+	tools.common_filling("request_type", teRequest, iRequestTypeId);
+	teRequest.type = "event";
+	teRequest.object_id = iEventId;
+	tools.object_filling("event", teRequest, iEventId);
+
+	teRequest.custom_elems.ObtainChildByKey("justification").value = sJustification;
+
+	iWorkflowId = OptInt(teRequest.workflow_id, 0);
+	if (iWorkflowId == 0) throw "Документооборот заявки не определен";
+	
+	docWorkflow = tools.open_doc(iWorkflowId);
+	if (docWorkflow == undefined) throw "Документооборот заявки не определен";
+	
+	docUser = tools.open_doc(iPersonId);
+	if (docUser == undefined) throw "Текущий сотрудник не определен";
+	
+	teWorkflow = docWorkflow.TopElem;
+	teUser = docUser.TopElem;
+	curObject = teRequest;
+	curObjectID = docRequest.DocID;
+	curUserID = Int(iPersonId);
+	curUser = teUser;
+	
+	oWorkflowActionResult = tools.workflow_action_process(docRequest, sWorkflowState, iWorkflowId, teWorkflow, null, true, null, teUser);
+	if (oWorkflowActionResult == undefined) throw "Не удалось выполнить действие ДО при создании заявки";
+
+	iWorkflowError = OptInt(oWorkflowActionResult.GetOptProperty("error", 0), 0);
+	bWorkflowBreak = oWorkflowActionResult.GetOptProperty("workflow_action_break", false) == true;
+	sWorkflowError = Trim(String(oWorkflowActionResult.GetOptProperty("error_text", "")));
+	if (sWorkflowError == "")
+	{
+		sWorkflowError = Trim(String(oWorkflowActionResult.GetOptProperty("workflow_action_message", "")));
+	}
+
+	if (iWorkflowError != 0 || bWorkflowBreak)
+	{
+		if (sWorkflowError == "")
+		{
+			sWorkflowError = "Не удалось выполнить действие ДО при создании заявки";
+		}
+		throw sWorkflowError;
+	}
+
+	if (String(teRequest.workflow_state) != sWorkflowState) throw "Заявка не переведена на нужный этап документооборота";
+
+	docRequest.Save();
+
+	oData.id = String(docRequest.DocID);
+	oData.workflowState = String(teRequest.workflow_state);
+
+	return oData;
+}
+
 function updateRequest(data)
 {
 	var iRequestId = 0;
 	var sJustification = "";
 	var sWorkflowState = "";
-	var sBeginState = "";
 	var iPersonId = 0;
 	var iWorkflowId = 0;
 	var docRequest;
@@ -599,92 +505,69 @@ function updateRequest(data)
 	var teUser;
 	var oWorkflowActionResult;
 	var iWorkflowError = 0;
+	var bWorkflowBreak = false;
+	var sWorkflowError = "";
 	var oData = new Object();
 
 	iRequestId = OptInt(data.GetOptProperty("requestId", 0), 0);
-	if (iRequestId == 0)
-	{
-		throw "Заявка не указана";
-	}
+	if (iRequestId == 0) throw "Заявка не указана";
 
 	sJustification = Trim(String(data.GetOptProperty("justification", "")));
-	if (sJustification == "")
-	{
-		throw "Обоснование не указано";
-	}
+	if (sJustification == "") throw "Обоснование не указано";
 
 	sWorkflowState = Trim(String(data.GetOptProperty("workflowState", "")));
-	if (sWorkflowState != "draft" && sWorkflowState != "on_approve")
-	{
-		throw "Некорректный этап заявки";
-	}
+	if (sWorkflowState == "") throw "Некорректный этап заявки";
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	docRequest = tools.open_doc(iRequestId);
-	if (docRequest == undefined)
-	{
-		throw "Заявка не найдена";
-	}
+	if (docRequest == undefined) throw "Заявка не найдена";
 
 	teRequest = docRequest.TopElem;
-	if (OptInt(teRequest.person_id, 0) != iPersonId)
-	{
-		throw "Заявка не найдена";
-	}
+	if (OptInt(teRequest.person_id, 0) != iPersonId) throw "Заявка не найдена";
 
-	if (String(teRequest.workflow_state) != "draft")
-	{
-		throw "Редактировать можно только черновик";
-	}
+	if (String(teRequest.workflow_state) != "draft") throw "Редактировать можно только черновик";
 
 	teRequest.custom_elems.ObtainChildByKey("justification").value = sJustification;
 
-	teRequest.status_id = "active";
+	iWorkflowId = OptInt(teRequest.workflow_id, 0);
+	if (iWorkflowId == 0) throw "Документооборот заявки не определен";
 
-	if (sWorkflowState == "on_approve")
+	docWorkflow = tools.open_doc(iWorkflowId);
+	if (docWorkflow == undefined) throw "Документооборот заявки не определен";
+
+	docUser = tools.open_doc(iPersonId);
+	if (docUser == undefined) throw "Текущий сотрудник не определен";
+
+	teWorkflow = docWorkflow.TopElem;
+	teUser = docUser.TopElem;
+	curObject = teRequest;
+	curObjectID = docRequest.DocID;
+	curUserID = Int(iPersonId);
+	curUser = teUser;
+
+	oWorkflowActionResult = tools.workflow_action_process(docRequest, sWorkflowState, iWorkflowId, teWorkflow, null, true, null, teUser);
+	if (oWorkflowActionResult == undefined) throw "Не удалось выполнить действие ДО при изменении заявки";
+
+	iWorkflowError = OptInt(oWorkflowActionResult.GetOptProperty("error", 0), 0);
+	bWorkflowBreak = oWorkflowActionResult.GetOptProperty("workflow_action_break", false) == true;
+	sWorkflowError = Trim(String(oWorkflowActionResult.GetOptProperty("error_text", "")));
+	if (sWorkflowError == "")
 	{
-		// TODO: вызывать действие ДО send, когда действия начнут работать
-		// iWorkflowId = OptInt(teRequest.workflow_id, 0);
-		// if (iWorkflowId == 0)
-		// {
-		// 	throw "Документооборот заявки не определен";
-		// }
-		//
-		// docWorkflow = tools.open_doc(iWorkflowId);
-		// if (docWorkflow == undefined)
-		// {
-		// 	throw "Документооборот заявки не определен";
-		// }
-		//
-		// docUser = tools.open_doc(iPersonId);
-		// if (docUser == undefined)
-		// {
-		// 	throw "Текущий сотрудник не определен";
-		// }
-		//
-		// teWorkflow = docWorkflow.TopElem;
-		// teUser = docUser.TopElem;
-		// curObject = teRequest;
-		// curObjectID = docRequest.DocID;
-		// curUserID = Int(iPersonId);
-		// curUser = teUser;
-		//
-		// oWorkflowActionResult = tools.workflow_action_process(docRequest, "send", iWorkflowId, teWorkflow, null, true, null, teUser);
-		// iWorkflowError = OptInt(oWorkflowActionResult.GetOptProperty("error", 0), 0);
-		// if (iWorkflowError != 0)
-		// {
-		// 	throw "Не удалось отправить заявку на согласование";
-		// }
-
+		sWorkflowError = Trim(String(oWorkflowActionResult.GetOptProperty("workflow_action_message", "")));
 	}
 
-	sBeginState = String(teRequest.workflow_state);
-	writeRequestWorkflowLogEntry(teRequest, iPersonId, sBeginState, sWorkflowState);
+	if (iWorkflowError != 0 || bWorkflowBreak)
+	{
+		if (sWorkflowError == "")
+		{
+			sWorkflowError = "Не удалось выполнить действие ДО при изменении заявки";
+		}
+		throw sWorkflowError;
+	}
+
+	if (String(teRequest.workflow_state) != sWorkflowState) throw "Заявка не переведена на нужный этап документооборота";
 
 	docRequest.Save();
 
@@ -698,7 +581,6 @@ function cancelRequest(data)
 {
 	var iRequestId = 0;
 	var iPersonId = 0;
-	var sBeginState = "";
 	var iWorkflowId = 0;
 	var docRequest;
 	var teRequest;
@@ -708,73 +590,61 @@ function cancelRequest(data)
 	var teUser;
 	var oWorkflowActionResult;
 	var iWorkflowError = 0;
+	var bWorkflowBreak = false;
+	var sWorkflowError = "";
 	var oData = new Object();
 
 	iRequestId = OptInt(data.GetOptProperty("requestId", 0), 0);
-	if (iRequestId == 0)
-	{
-		throw "Заявка не указана";
-	}
+	if (iRequestId == 0) throw "Заявка не указана";
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	docRequest = tools.open_doc(iRequestId);
-	if (docRequest == undefined)
-	{
-		throw "Заявка не найдена";
-	}
+	if (docRequest == undefined) throw "Заявка не найдена";
 
 	teRequest = docRequest.TopElem;
-	if (OptInt(teRequest.person_id, 0) != iPersonId)
+	if (OptInt(teRequest.person_id, 0) != iPersonId) throw "Заявка не найдена";
+
+	if (String(teRequest.workflow_state) != "draft") throw "Отменить можно только черновик";
+
+	iWorkflowId = OptInt(teRequest.workflow_id, 0);
+	if (iWorkflowId == 0) throw "Документооборот заявки не определен";
+
+	docWorkflow = tools.open_doc(iWorkflowId);
+	if (docWorkflow == undefined) throw "Документооборот заявки не определен";
+
+	docUser = tools.open_doc(iPersonId);
+	if (docUser == undefined) throw "Текущий сотрудник не определен";
+
+	teWorkflow = docWorkflow.TopElem;
+	teUser = docUser.TopElem;
+	curObject = teRequest;
+	curObjectID = docRequest.DocID;
+	curUserID = Int(iPersonId);
+	curUser = teUser;
+
+	oWorkflowActionResult = tools.workflow_action_process(docRequest, "cancelled", iWorkflowId, teWorkflow, null, true, null, teUser);
+	if (oWorkflowActionResult == undefined) throw "Не удалось выполнить действие ДО при отмене заявки";
+
+	iWorkflowError = OptInt(oWorkflowActionResult.GetOptProperty("error", 0), 0);
+	bWorkflowBreak = oWorkflowActionResult.GetOptProperty("workflow_action_break", false) == true;
+	sWorkflowError = Trim(String(oWorkflowActionResult.GetOptProperty("error_text", "")));
+	if (sWorkflowError == "")
 	{
-		throw "Заявка не найдена";
+		sWorkflowError = Trim(String(oWorkflowActionResult.GetOptProperty("workflow_action_message", "")));
 	}
 
-	if (String(teRequest.workflow_state) != "draft")
+	if (iWorkflowError != 0 || bWorkflowBreak)
 	{
-		throw "Отменить можно только черновик";
+		if (sWorkflowError == "")
+		{
+			sWorkflowError = "Не удалось выполнить действие ДО при отмене заявки";
+		}
+		throw sWorkflowError;
 	}
 
-	// TODO: вызывать действие ДО cancel, когда действия начнут работать
-	// iWorkflowId = OptInt(teRequest.workflow_id, 0);
-	// if (iWorkflowId == 0)
-	// {
-	// 	throw "Документооборот заявки не определен";
-	// }
-	//
-	// docWorkflow = tools.open_doc(iWorkflowId);
-	// if (docWorkflow == undefined)
-	// {
-	// 	throw "Документооборот заявки не определен";
-	// }
-	//
-	// docUser = tools.open_doc(iPersonId);
-	// if (docUser == undefined)
-	// {
-	// 	throw "Текущий сотрудник не определен";
-	// }
-	//
-	// teWorkflow = docWorkflow.TopElem;
-	// teUser = docUser.TopElem;
-	// curObject = teRequest;
-	// curObjectID = docRequest.DocID;
-	// curUserID = Int(iPersonId);
-	// curUser = teUser;
-	//
-	// oWorkflowActionResult = tools.workflow_action_process(docRequest, "cancel", iWorkflowId, teWorkflow, null, true, null, teUser);
-	// iWorkflowError = OptInt(oWorkflowActionResult.GetOptProperty("error", 0), 0);
-	// if (iWorkflowError != 0)
-	// {
-	// 	throw "Не удалось отменить заявку";
-	// }
-
-	teRequest.status_id = "active";
-	sBeginState = String(teRequest.workflow_state);
-	writeRequestWorkflowLogEntry(teRequest, iPersonId, sBeginState, "cancelled");
+	if (String(teRequest.workflow_state) != "cancelled") throw "Заявка не переведена на нужный этап документооборота";
 
 	docRequest.Save();
 

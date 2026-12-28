@@ -195,18 +195,6 @@ function getRequestsData(data)
 		FETCH NEXT @limit ROWS ONLY \
 	"));
 
-	alert("sql:\
-		DECLARE @person_id bigint=" + iPersonId + "; \
-		DECLARE @offset INT = " + iOffset + "; \
-		DECLARE @limit INT = " + iPageSize + "; \
-		" + getRequestsSelectSql(true) + " \
-		" + getRequestsFromSql() + " \
-			" + sFilterSql + " \
-		ORDER BY " + sOrderBy + " \
-		OFFSET @offset ROWS \
-		FETCH NEXT @limit ROWS ONLY \
-	")
-
 	return arrRequests;
 }
 

@@ -35,10 +35,7 @@ function getPersonSubdivisionPath(iPersonId)
 	var i;
 
 	iPersonId = OptInt(iPersonId);
-	if (iPersonId == undefined)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == undefined) throw "Текущий сотрудник не определен";
 
 	catCollaborator = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
@@ -49,16 +46,10 @@ function getPersonSubdivisionPath(iPersonId)
 			c.id=@person_id \
 	"));
 
-	if (catCollaborator == undefined)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (catCollaborator == undefined) throw "Текущий сотрудник не определен";
 
 	iSubdivisionId = OptInt(catCollaborator.position_parent_id);
-	if (iSubdivisionId == undefined)
-	{
-		throw "Подразделение сотрудника не определено";
-	}
+	if (iSubdivisionId == undefined) throw "Подразделение сотрудника не определено";
 
 	arrSubdivisionRows = ArraySelectAll(XQuery("sql:\
 		DECLARE @subdivision_id bigint=" + iSubdivisionId + "; \
@@ -85,10 +76,7 @@ function getPersonSubdivisionPath(iPersonId)
 		ORDER BY tree.level DESC \
 	"));
 
-	if (ArrayOptFirstElem(arrSubdivisionRows) == undefined)
-	{
-		throw "Подразделение сотрудника не определено";
-	}
+	if (ArrayOptFirstElem(arrSubdivisionRows) == undefined) throw "Подразделение сотрудника не определено";
 
 	arrSubdivisionPath = new Array();
 	for (i = 0; i < arrSubdivisionRows.length; i++)
@@ -114,10 +102,7 @@ function getAvailableEventsYear()
 	var catBudget;
 
 	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
+	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	arrSubdivisionPath = getPersonSubdivisionPath(iPersonId);
 	catBudgetSubdivision = ArrayOptFind(arrSubdivisionPath, "This.index==2");
@@ -125,10 +110,7 @@ function getAvailableEventsYear()
 	{
 		catBudgetSubdivision = ArrayOptFind(arrSubdivisionPath, "This.index==1");
 	}
-	if (catBudgetSubdivision == undefined)
-	{
-		throw "Подразделение бюджета не определено";
-	}
+	if (catBudgetSubdivision == undefined) throw "Подразделение бюджета не определено";
 
 	iSubdivisionId = catBudgetSubdivision.id;
 
@@ -148,10 +130,7 @@ function getAvailableEventsYear()
 			AND b.limit>0 \
 	"));
 
-	if (catBudget == undefined)
-	{
-		throw "Бюджет подразделения не определен";
-	}
+	if (catBudget == undefined) throw "Бюджет подразделения не определен";
 
 	return iYear;
 }
@@ -298,10 +277,7 @@ function getAvailableEventData(data)
 	var sFromSql = "";
 
 	iEventId = OptInt(data.GetOptProperty("id", 0), 0);
-	if (iEventId == 0)
-	{
-		throw "Мероприятие не указано";
-	}
+	if (iEventId == 0) throw "Мероприятие не указано";
 
 	iYear = getAvailableEventsYear();
 	iPersonId = OptInt(curUserID, 0);
@@ -327,10 +303,7 @@ function getAvailableEventData(data)
 			AND evs.id=@event_id \
 	"));
 
-	if (catEvent == undefined)
-	{
-		throw "Мероприятие не найдено";
-	}
+	if (catEvent == undefined) throw "Мероприятие не найдено";
 
 	return catEvent;
 }
