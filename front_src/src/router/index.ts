@@ -3,6 +3,8 @@ import HomePage from '@/pages/HomePage.vue'
 import EventsPage from '@/pages/EventsPage.vue'
 import MyRequestsPage from '@/pages/MyRequestsPage.vue'
 import AllRequestsPage from '@/pages/AllRequestsPage.vue'
+import RequestsForApprovePage from '@/pages/RequestsForApprovePage.vue'
+import BudgetsPage from '@/pages/BudgetsPage.vue'
 import { RouterHistoryBase, RouteRoles, Routes } from '@/constants/router'
 
 import type { UserRole } from '@/model/nav'
@@ -51,6 +53,16 @@ export const router = createRouter({
 			},
 		},
 		{
+			path: Routes.RequestsForApprove.path,
+			name: Routes.RequestsForApprove.name,
+			component: RequestsForApprovePage,
+			meta: {
+				title: Routes.RequestsForApprove.title,
+				roles: [...RouteRoles],
+				nav: Routes.RequestsForApprove.nav,
+			},
+		},
+		{
 			path: Routes.AllRequests.path,
 			name: Routes.AllRequests.name,
 			component: AllRequestsPage,
@@ -58,6 +70,16 @@ export const router = createRouter({
 				title: Routes.AllRequests.title,
 				roles: [...RouteRoles],
 				nav: Routes.AllRequests.nav,
+			},
+		},
+		{
+			path: Routes.Budget.path,
+			name: Routes.Budget.name,
+			component: BudgetsPage,
+			meta: {
+				title: Routes.Budget.title,
+				roles: [...RouteRoles],
+				nav: Routes.Budget.nav,
 			},
 		},
 	],

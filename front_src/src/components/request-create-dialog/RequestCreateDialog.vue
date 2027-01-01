@@ -59,7 +59,7 @@ function onSubmit(): void {
 <template>
 	<VDialog
 		:model-value="modelValue"
-		max-width="640"
+		width="80%"
 		@update:model-value="emit('update:modelValue', $event)"
 	>
 		<VCard>

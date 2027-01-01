@@ -21,11 +21,17 @@ function apiModuleUrl(sClass) {
 	if (sClass == "events") {
 		return AppDirectoryPath() + "/wt/web/test/back/events.js";
 	}
-	if (sClass == "requests") {
-		return AppDirectoryPath() + "/wt/web/test/back/requests.js";
+	if (sClass == "my_requests") {
+		return AppDirectoryPath() + "/wt/web/test/back/my_requests.js";
+	}
+	if (sClass == "requests_for_approve") {
+		return AppDirectoryPath() + "/wt/web/test/back/requests_for_approve.js";
 	}
 	if (sClass == "all_requests") {
 		return AppDirectoryPath() + "/wt/web/test/back/all_requests.js";
+	}
+	if (sClass == "budgets") {
+		return AppDirectoryPath() + "/wt/web/test/back/budgets.js";
 	}
 	return "";
 }
@@ -37,6 +43,8 @@ var sAction = "";
 var oData = new Object();
 var sModuleUrl = "";
 var oResult = null;
+var bApiError = false;
+var sApiMessage = "";
 
 try {
 	if (OptInt(curUserID, 0) == 0) {
@@ -69,7 +77,14 @@ try {
 			if (oResult == undefined) {
 				apiResponse(true, 404, "Неизвестный метод", null);
 			} else {
-				apiResponse(false, 200, "success", oResult);
+				bApiError = false;
+				sApiMessage = "success";
+
+				if (ObjectType(oResult) == "JsObject") {
+					bApiError = tools_web.is_true(oResult.GetOptProperty("error", false));
+					sApiMessage = Trim(String(oResult.GetOptProperty("message", sApiMessage)));
+				}
+				apiResponse(bApiError, 200, sApiMessage, oResult);
 			}
 		}
 	}

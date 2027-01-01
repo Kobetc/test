@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute } from 'vue-router'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
 import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
@@ -8,7 +9,8 @@ import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
 import AllRequestDetailsDialog from '@/components/all-request-details-dialog/AllRequestDetailsDialog.vue'
 import RequestStatusChip from '@/components/request-status-chip/RequestStatusChip.vue'
-import { Routes } from '@/constants/router'
+import { AllRequestsRouteQuery, Routes } from '@/constants/router'
+import { getRouteQueryParam } from '@/lib/route-query'
 import { useAllRequestsStore } from '@/store/all_requests'
 import type { AllRequest } from '@/model/all_request'
 import type { DataTableHeader } from 'vuetify'
@@ -24,13 +26,38 @@ const headers: DataTableHeader[] = [
 	{ title: 'Статус', key: 'workflowStateName', minWidth: 150 },
 ]
 
+const route = useRoute()
 const allRequestsStore = useAllRequestsStore()
 const { items, page, pageSize, pageCount, total, sortBy, filterOptions } = storeToRefs(allRequestsStore)
+
+function openRequestDetailsFromQuery(): void {
+	const requestId = getRouteQueryParam(route.query, AllRequestsRouteQuery.RequestId)
+
+	if (requestId == null) {
+		return
+	}
+
+	void allRequestsStore.openAllRequestDetailsById(requestId)
+}
 
 onMounted(() => {
 	void allRequestsStore.loadRequests()
 	void allRequestsStore.loadFilterOptions()
+	openRequestDetailsFromQuery()
 })
+
+watch(
+	() => route.query[AllRequestsRouteQuery.RequestId],
+	() => {
+		if (route.name === Routes.AllRequests.name) {
+			openRequestDetailsFromQuery()
+		}
+	},
+)
+
+function onRequestRowClick(_event: Event, row: { item: AllRequest }): void {
+	allRequestsStore.openAllRequestDetailsDialog(row.item)
+}
 
 function onChangePage(nextPage: number): void {
 	void allRequestsStore.setPage(nextPage)
@@ -42,10 +69,6 @@ function onChangePageSize(nextPageSize: number): void {
 
 function onExportExcel(): void {
 	void allRequestsStore.exportExcel()
-}
-
-function onRequestRowClick(_event: Event, row: { item: AllRequest }): void {
-	allRequestsStore.openAllRequestDetailsDialog(row.item)
 }
 </script>
 

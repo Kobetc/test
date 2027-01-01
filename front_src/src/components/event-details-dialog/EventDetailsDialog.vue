@@ -36,7 +36,7 @@ const applyTooltipText = computed(() => {
 	/>
 	<VDialog
 		v-model="isEventDetailsDialogOpen"
-		max-width="640"
+		width="80%"
 	>
 		<VCard>
 			<VCardTitle>Мероприятие</VCardTitle>

@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { exportAvailableEventsExcel, getAvailableEventData, getAvailableEventFilters, getAvailableEventsData } from '@/api/events'
-import { useRequestsStore } from '@/store/requests'
+import { useMyRequestsStore } from '@/store/my_requests'
 import type { ApiExportRequestParams } from '@/model/api'
 import type { AvailableEvent, AvailableEventFilters } from '@/model/events'
 
@@ -175,7 +175,7 @@ export const useEventsStore = defineStore('events', () => {
 		}
 
 		isEventDetailsDialogOpen.value = false
-		useRequestsStore().openRequestDialog(event)
+		useMyRequestsStore().openRequestDialog(event)
 	}
 
 	return {

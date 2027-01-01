@@ -9,12 +9,17 @@ import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
 import EventDetailsDialog from '@/components/event-details-dialog/EventDetailsDialog.vue'
 import RequestCreateDialog from '@/components/request-create-dialog/RequestCreateDialog.vue'
+import TableActionButtons from '@/components/table-action-buttons/TableActionButtons.vue'
 import { EventsRouteQuery, Routes } from '@/constants/router'
 import { getRouteQueryParam } from '@/lib/route-query'
 import { useEventsStore } from '@/store/events'
-import { useRequestsStore } from '@/store/requests'
+import { useMyRequestsStore } from '@/store/my_requests'
 import type { AvailableEvent } from '@/model/events'
 import type { DataTableHeader } from 'vuetify'
+
+const eventActions = [
+	{ key: 'apply', title: 'Подать заявку', disabledTitle: 'Заявка на данное мероприятие уже создана', icon: 'send' },
+] as const
 
 const headers: DataTableHeader[] = [
 	{ title: 'Название', key: 'name', minWidth: 150, fixed: true },
@@ -25,11 +30,26 @@ const headers: DataTableHeader[] = [
 	{ title: '', key: 'apply', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
 ]
 
+function isActionEnabled(event: AvailableEvent): boolean {
+	return !event.existRequestId
+}
+
 const route = useRoute()
 const eventsStore = useEventsStore()
-const requestsStore = useRequestsStore()
-const { items, page, pageSize, pageCount, total, sortBy, filterOptions } = storeToRefs(eventsStore)
-const { isRequestDialogOpen, selectedEvent } = storeToRefs(requestsStore)
+const requestsStore = useMyRequestsStore()
+const {
+	items,
+	page,
+	pageSize,
+	pageCount,
+	total,
+	sortBy,
+	filterOptions,
+} = storeToRefs(eventsStore)
+const {
+	isRequestDialogOpen,
+	selectedEvent,
+} = storeToRefs(requestsStore)
 
 function openEventDetailsFromQuery(): void {
 	const eventId = getRouteQueryParam(route.query, EventsRouteQuery.EventId)
@@ -56,6 +76,10 @@ watch(
 	},
 )
 
+function onEventRowClick(_event: Event, row: { item: AvailableEvent }): void {
+	void eventsStore.openEventDetailsDialog(row.item)
+}
+
 function onChangePage(nextPage: number): void {
 	void eventsStore.setPage(nextPage)
 }
@@ -76,8 +100,14 @@ function onSubmitRequest(justification: string): void {
 	void requestsStore.submitRequest(justification)
 }
 
-function onEventRowClick(_event: Event, row: { item: AvailableEvent }): void {
-	void eventsStore.openEventDetailsDialog(row.item)
+function onEventActionClick(event: AvailableEvent, action: (typeof eventActions)[number]): void {
+	if (!isActionEnabled(event)) {
+		return
+	}
+
+	if (action.key === 'apply') {
+		requestsStore.openRequestDialog(event)
+	}
 }
 </script>
 
@@ -159,27 +189,11 @@ function onEventRowClick(_event: Event, row: { item: AvailableEvent }): void {
 				<LongTextCell :text="item.provider" />
 			</template>
 			<template #[`item.apply`]="{ item }">
-				<div
-					class="d-flex justify-center"
-					@click.stop
-				>
-					<VBtn
-						color="primary"
-						:disabled="!!item.existRequestId"
-						icon
-						rounded="lg"
-						size="small"
-						variant="outlined"
-						@click="requestsStore.openRequestDialog(item)"
-					>
-						<VIcon icon="send" size="x-small" />
-					</VBtn>
-					<VTooltip
-						activator="parent"
-						location="top"
-						:text="item.existRequestId ? 'Заявка на данное мероприятие уже создана' : 'Подать заявку'"
-					/>
-				</div>
+				<TableActionButtons
+					:actions="eventActions"
+					:is-enabled="() => isActionEnabled(item)"
+					@click="onEventActionClick(item, $event)"
+				/>
 			</template>
 		</VDataTableServer>
 
