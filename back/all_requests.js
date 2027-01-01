@@ -9,6 +9,9 @@ function dispatch(sAction, data) {
 	if (sAction == "getRequestsData") {
 		result = getRequestsData(data);
 	}
+	else if (sAction == "getRequestData") {
+		result = getRequestData(data);
+	}
 	else if (sAction == "getRequestFilters") {
 		result = getRequestFilters(data);
 	}
@@ -148,6 +151,44 @@ function getRequestsFromSql()
 		WHERE \
 			rqs.person_id=@person_id \
 			AND eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') ";
+}
+
+function getRequestByIdFromSql()
+{
+	return "FROM requests AS rqs \
+		JOIN request AS rq ON rq.id=rqs.id \
+		JOIN collaborators AS cols ON cols.id=rqs.person_id \
+		JOIN events AS evs ON evs.id=rqs.object_id \
+		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
+		WHERE \
+			eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') ";
+}
+
+function getRequestData(data)
+{
+	var iPersonId = 0;
+	var iRequestId = 0;
+	var catRequest;
+
+	iRequestId = OptInt(data.GetOptProperty("id", 0), 0);
+	if (iRequestId == 0) throw "Заявка не указана";
+
+	iPersonId = OptInt(curUserID, 0);
+	if (iPersonId == 0)
+	{
+		throw "Текущий сотрудник не определен";
+	}
+
+	catRequest = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @request_id bigint=" + iRequestId + "; \
+		" + getRequestsSelectSql(true) + " \
+		" + getRequestByIdFromSql() + " \
+			AND rqs.id=@request_id \
+	"));
+
+	if (catRequest == undefined) throw "Заявка не найдена";
+
+	return catRequest;
 }
 
 function getRequestsData(data)

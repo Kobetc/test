@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { exportAllRequestsExcel, getAllRequestFilters, getAllRequestsData } from '@/api/request'
+import { exportAllRequestsExcel, getAllRequestData, getAllRequestFilters, getAllRequestsData } from '@/api/all_requests'
 import type { ApiExportRequestParams } from '@/model/api'
 import type {
 	AllRequest,
@@ -56,6 +56,7 @@ export const useAllRequestsStore = defineStore('all_requests', () => {
 	const filterOptions = ref<AllRequestFilters>(emptyAllRequestFilters())
 	const viewedRequest = ref<AllRequest | null>(null)
 	const isAllRequestDetailsDialogOpen = ref(false)
+	const isAllRequestDetailsLoadErrorOpen = ref(false)
 
 	const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value) || 1))
 	const sortBy = computed(() => {
@@ -156,6 +157,35 @@ export const useAllRequestsStore = defineStore('all_requests', () => {
 		isAllRequestDetailsDialogOpen.value = true
 	}
 
+	async function openAllRequestDetailsById(requestId: string): Promise<void> {
+		if (requestId === '') {
+			return
+		}
+
+		viewedRequest.value = null
+		isAllRequestDetailsDialogOpen.value = false
+		isAllRequestDetailsLoadErrorOpen.value = false
+
+		try {
+			const response = await getAllRequestData({ id: requestId })
+
+			if (response.result == null) {
+				isAllRequestDetailsLoadErrorOpen.value = true
+				return
+			}
+
+			viewedRequest.value = {
+				...response.result,
+				workflowLog: parseWorkflowLogField(response.result.workflowLog),
+			}
+			isAllRequestDetailsDialogOpen.value = true
+		}
+		catch {
+			isAllRequestDetailsLoadErrorOpen.value = true
+		}
+	}
+
+
 	async function setSortBy(
 		nextSortBy: { key: string; order?: boolean | 'asc' | 'desc' }[],
 	): Promise<void> {
@@ -183,7 +213,9 @@ export const useAllRequestsStore = defineStore('all_requests', () => {
 		filterOptions,
 		viewedRequest,
 		isAllRequestDetailsDialogOpen,
+		isAllRequestDetailsLoadErrorOpen,
 		openAllRequestDetailsDialog,
+		openAllRequestDetailsById,
 		loadRequests,
 		loadFilterOptions,
 		exportExcel,

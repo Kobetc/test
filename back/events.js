@@ -115,7 +115,7 @@ function getAvailableEventsYear()
 	iSubdivisionId = catBudgetSubdivision.id;
 
 	dDate = Date();
-	iYear = Year(dDate)+1;
+	iYear = Year(dDate);
 
 	catBudget = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @subdivision_id bigint=" + iSubdivisionId + "; \

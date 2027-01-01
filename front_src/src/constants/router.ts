@@ -23,10 +23,22 @@ export const Routes = {
 		title: 'Мои заявки',
 		nav: true,
 	},
+	RequestsForApprove: {
+		path: '/requests-for-approve',
+		name: 'requests-for-approve',
+		title: 'Заявки на согласование',
+		nav: true,
+	},
 	AllRequests: {
 		path: '/all-requests',
 		name: 'all-requests',
 		title: 'Все заявки',
+		nav: true,
+	},
+	Budget: {
+		path: '/budget',
+		name: 'budget',
+		title: 'Бюджет',
 		nav: true,
 	},
 } as const
@@ -36,5 +48,13 @@ export const EventsRouteQuery = {
 } as const
 
 export const MyRequestsRouteQuery = {
+	RequestId: 'requestId',
+} as const
+
+export const RequestsForApproveRouteQuery = {
+	RequestId: 'requestId',
+} as const
+
+export const AllRequestsRouteQuery = {
 	RequestId: 'requestId',
 } as const

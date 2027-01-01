@@ -7,16 +7,22 @@ import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
 import PagePagination from '@/components/page-pagination/PagePagination.vue'
-import RequestCancelDialog from '@/components/request-cancel-dialog/RequestCancelDialog.vue'
-import RequestDetailsDialog from '@/components/request-details-dialog/RequestDetailsDialog.vue'
-import RequestEditDialog from '@/components/request-edit-dialog/RequestEditDialog.vue'
+import RequestCancelDialog from '@/components/my-request-cancel-dialog/RequestCancelDialog.vue'
+import RequestDetailsDialog from '@/components/my-request-details-dialog/MyRequestDetailsDialog.vue'
+import RequestEditDialog from '@/components/my-request-edit-dialog/RequestEditDialog.vue'
 import RequestStatusChip from '@/components/request-status-chip/RequestStatusChip.vue'
+import TableActionButtons from '@/components/table-action-buttons/TableActionButtons.vue'
 import { RequestWorkflowState } from '@/constants/request'
 import { MyRequestsRouteQuery, Routes } from '@/constants/router'
 import { getRouteQueryParam } from '@/lib/route-query'
-import { useRequestsStore } from '@/store/requests'
+import { useMyRequestsStore } from '@/store/my_requests'
 import type { Request } from '@/model/request'
 import type { DataTableHeader } from 'vuetify'
+
+const requestActions = [
+	{ key: 'edit', title: 'Редактировать', disabledTitle: 'Редактировать можно только черновик', icon: 'edit', from: RequestWorkflowState.Draft },
+	{ key: 'cancel', title: 'Отменить', disabledTitle: 'Отменить можно только черновик', icon: 'cancel', from: RequestWorkflowState.Draft },
+] as const
 
 const headers: DataTableHeader[] = [
 	{ title: 'Название', key: 'name', minWidth: 150, fixed: true },
@@ -29,8 +35,12 @@ const headers: DataTableHeader[] = [
 	{ title: '', key: 'actions', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
 ]
 
+function isActionEnabled(request: Request, action: (typeof requestActions)[number]): boolean {
+	return request.workflowState === action.from
+}
+
 const route = useRoute()
-const requestsStore = useRequestsStore()
+const requestsStore = useMyRequestsStore()
 const {
 	items,
 	page,
@@ -95,6 +105,19 @@ function onSubmitEditedRequest(justification: string): void {
 
 function onConfirmCancelRequest(): void {
 	void requestsStore.confirmCancelRequest()
+}
+
+function onRequestActionClick(request: Request, action: (typeof requestActions)[number]): void {
+	if (!isActionEnabled(request, action)) {
+		return
+	}
+
+	if (action.key === 'edit') {
+		requestsStore.openRequestEditDialog(request)
+		return
+	}
+
+	requestsStore.openRequestCancelDialog(request)
 }
 
 </script>
@@ -195,49 +218,11 @@ function onConfirmCancelRequest(): void {
 				<RequestStatusChip :workflow-state="item.workflowState" />
 			</template>
 			<template #[`item.actions`]="{ item }">
-				<div
-					class="d-flex justify-center ga-2"
-					@click.stop
-				>
-					<div>
-						<VBtn
-							aria-label="Редактировать"
-							color="primary"
-							:disabled="item.workflowState !== RequestWorkflowState.Draft"
-							icon
-							rounded="lg"
-							size="small"
-							variant="outlined"
-							@click="requestsStore.openRequestEditDialog(item)"
-						>
-							<VIcon icon="edit" size="x-small" />
-						</VBtn>
-						<VTooltip
-							activator="parent"
-							location="top"
-							:text="item.workflowState === RequestWorkflowState.Draft ? 'Редактировать' : 'Редактировать можно только черновик'"
-						/>
-					</div>
-					<div>
-						<VBtn
-							aria-label="Отменить"
-							color="primary"
-							:disabled="item.workflowState !== RequestWorkflowState.Draft"
-							icon
-							rounded="lg"
-							size="small"
-							variant="outlined"
-							@click="requestsStore.openRequestCancelDialog(item)"
-						>
-							<VIcon icon="cancel" size="x-small" />
-						</VBtn>
-						<VTooltip
-							activator="parent"
-							location="top"
-							:text="item.workflowState === RequestWorkflowState.Draft ? 'Отменить' : 'Отменить можно только черновик'"
-						/>
-					</div>
-				</div>
+				<TableActionButtons
+					:actions="requestActions"
+					:is-enabled="(action) => isActionEnabled(item, action)"
+					@click="onRequestActionClick(item, $event)"
+				/>
 			</template>
 		</VDataTableServer>
 

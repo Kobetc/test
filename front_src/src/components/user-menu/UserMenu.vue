@@ -88,7 +88,7 @@ async function confirmLogout(): Promise<void> {
 
 	<VDialog
 		v-model="isLogoutConfirmOpen"
-		max-width="400"
+		width="80%"
 	>
 		<VCard>
 			<VCardTitle>Выход</VCardTitle>

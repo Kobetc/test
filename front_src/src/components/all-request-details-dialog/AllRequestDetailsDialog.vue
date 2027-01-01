@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
+import InfoAlertDialog from '@/components/info-alert-dialog/InfoAlertDialog.vue'
 import RequestStatusChip from '@/components/request-status-chip/RequestStatusChip.vue'
 import { useAllRequestsStore } from '@/store/all_requests'
 import type { DataTableHeader } from 'vuetify'
@@ -13,7 +14,7 @@ const workflowLogHeaders: DataTableHeader[] = [
 ]
 
 const allRequestsStore = useAllRequestsStore()
-const { isAllRequestDetailsDialogOpen, viewedRequest } = storeToRefs(allRequestsStore)
+const { isAllRequestDetailsDialogOpen, isAllRequestDetailsLoadErrorOpen, viewedRequest } = storeToRefs(allRequestsStore)
 
 const requestFields = computed(() => [
 	{ label: 'Сотрудник', value: viewedRequest.value?.personName ?? '' },
@@ -31,6 +32,11 @@ const workflowLog = computed(() => viewedRequest.value?.workflowLog ?? [])
 </script>
 
 <template>
+	<InfoAlertDialog
+		v-model="isAllRequestDetailsLoadErrorOpen"
+		title="Ошибка загрузки заявки"
+		text="Возможно, заявка недоступна."
+	/>
 	<VDialog
 		v-model="isAllRequestDetailsDialogOpen"
 		width="80%"

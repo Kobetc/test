@@ -1,19 +1,35 @@
 <script setup lang="ts">
-defineProps<{
+const props = withDefaults(defineProps<{
 	modelValue: boolean
 	title: string
 	text: string
-}>()
+	confirm?: boolean
+}>(), {
+	confirm: false,
+})
 
 const emit = defineEmits<{
 	'update:modelValue': [value: boolean]
+	confirm: []
 }>()
+
+function close(): void {
+	emit('update:modelValue', false)
+}
+
+function onPrimary(): void {
+	if (props.confirm) {
+		emit('confirm')
+	}
+
+	close()
+}
 </script>
 
 <template>
 	<VDialog
 		:model-value="modelValue"
-		max-width="480"
+		width="80%"
 		@update:model-value="emit('update:modelValue', $event)"
 	>
 		<VCard>
@@ -22,11 +38,18 @@ const emit = defineEmits<{
 			<VCardActions>
 				<VSpacer />
 				<VBtn
+					v-if="confirm"
+					variant="text"
+					@click="close"
+				>
+					Отмена
+				</VBtn>
+				<VBtn
 					color="primary"
 					variant="flat"
-					@click="emit('update:modelValue', false)"
+					@click="onPrimary"
 				>
-					ОК
+					{{ confirm ? 'Подтвердить' : 'ОК' }}
 				</VBtn>
 			</VCardActions>
 		</VCard>
