@@ -1,25 +1,45 @@
 ﻿<%
 var sLog = "Requests_For_Approve";
 
-function dispatch(sAction, data) {
+function dispatch(sAction, data, sRole) {
 	EnableLog(sLog, true)
 
 	var result;
+	var iUserId;
+
+	iUserId = OptInt(curUserID, 0);
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
+
+	// Заявки на согласование видят руководитель, ответственный, куратор и наблюдатель.
+	if (sRole == "Anonymous")
+	{
+		throw "Анонимному пользователю доступ запрещен";
+	}
+
+	if (sRole != "SubdivisionManager" && sRole != "TrainingResponsible" && sRole != "Curator" && sRole != "Observer")
+	{
+		throw "Раздел заявок на согласование недоступен для выбранной роли";
+	}
+
+	if (!checkCurrentUserRole(iUserId, sRole))
+	{
+		throw "Выбранная роль недоступна текущему пользователю";
+	}
 
 	if (sAction == "getRequestData") {
-		result = getRequestData(data);
+		result = getRequestData(data, sRole);
 	}
 	else if (sAction == "getRequestsData") {
-		result = getRequestsData(data);
+		result = getRequestsData(data, sRole);
 	}
 	else if (sAction == "getRequestFilters") {
-		result = getRequestFilters(data);
+		result = getRequestFilters(data, sRole);
 	}
 	else if (sAction == "exportRequestsExcel") {
-		result = exportRequestsExcel(data);
+		result = exportRequestsExcel(data, sRole);
 	}
 	else if (sAction == "updateRequest") {
-		result = updateRequest(data);
+		result = updateRequest(data, sRole);
 	}
 
 	EnableLog(sLog, false)
@@ -101,6 +121,19 @@ function getRequestsFilterSql(data)
 	return sFilterSql;
 }
 
+function getWorkflowLogLastApplySql(sFinishState, sAlias)
+{
+	return "OUTER APPLY ( \
+			SELECT TOP 1 \
+				fullname=wflog.data.value('(person_fullname)[1]', 'nvarchar(500)'), \
+				log_date=CONVERT(varchar(10), CAST(wflog.data.value('(create_date)[1]', 'datetimeoffset') AS datetime), 23) \
+			FROM rq.data.nodes('request/workflow_log_entrys/workflow_log_entry') AS wflog(data) \
+			WHERE \
+				wflog.data.value('(finish_state)[1]', 'varchar(50)')=N'" + sFinishState + "' \
+			ORDER BY wflog.data.value('(create_date)[1]', 'datetimeoffset') DESC \
+		) AS " + sAlias + " ";
+}
+
 function getRequestsSelectSql()
 {
 	return "SELECT \
@@ -115,31 +148,117 @@ function getRequestsSelectSql()
 			createDate=CONVERT(varchar(10), rqs.create_date, 23), \
 			workflowState=rqs.workflow_state, \
 			workflowStateName=rqs.workflow_state_name, \
-			justification=rq.data.value('(request/custom_elems/custom_elem[name=''justification'']/value)[1]', 'nvarchar(max)') ";
+			justification=rq.data.value('(request/custom_elems/custom_elem[name=''justification'']/value)[1]', 'nvarchar(max)'), \
+			reason=rq.data.value('(request/custom_elems/custom_elem[name=''reason'']/value)[1]', 'nvarchar(max)'), \
+			approvedBossFullname=boss_log.fullname, \
+			approvedBossDate=boss_log.log_date, \
+			approvedEduFullname=edu_log.fullname, \
+			approvedEduDate=edu_log.log_date ";
 }
 
-function getRequestsFromSql(iYear)
+function getRequestsFromSql(iYear, sRole)
 {
+	var sStateSql = "rqs.workflow_state IN (N'on_approve',N'approved_boss',N'approved_edu',N'rejected',N'paid',N'in_training',N'training_done') AND ";
+
+	// Наблюдатель видит все статусы. Куратор — только свои этапы.
+	if (String(sRole) == "Observer")
+	{
+		sStateSql = "";
+	}
+	else if (String(sRole) == "Curator")
+	{
+		sStateSql = "rqs.workflow_state IN (N'approved_edu',N'paid',N'in_training',N'training_done') AND ";
+	}
+
 	return "FROM requests AS rqs \
 		JOIN request AS rq ON rq.id=rqs.id \
 		JOIN events AS evs ON evs.id=rqs.object_id \
 		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
+		" + getWorkflowLogLastApplySql("approved_boss", "boss_log") + " \
+		" + getWorkflowLogLastApplySql("approved_edu", "edu_log") + " \
 		WHERE \
-			rqs.workflow_state IN (N'on_approve',N'approved_boss',N'approved_edu',N'rejected',N'paid',N'in_training',N'training_done') \
-			AND eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
+			" + sStateSql + "eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
 			AND (YEAR(evs.start_date)=" + iYear + " OR YEAR(evs.finish_date)=" + iYear + ") ";
 }
 
-function getRequestsData(data)
+function getRequestsRoleSql(sRole)
+{
+	if (String(sRole) == "SubdivisionManager")
+	{
+		return "AND rqs.person_id IN ( \
+			SELECT \
+				sub.id \
+			FROM collaborators AS me \
+			INNER JOIN collaborators AS sub ON sub.id<>me.id \
+			LEFT JOIN positions AS subpos ON subpos.id=sub.position_id \
+			WHERE \
+				me.id=@person_id \
+				AND ( \
+					sub.position_parent_id=me.position_parent_id \
+					OR ( \
+						ISNULL(subpos.is_boss,0)=1 \
+						AND sub.position_parent_id IN ( \
+							SELECT \
+								ch.id \
+							FROM subdivisions AS ch \
+							WHERE \
+								ch.parent_object_id=me.position_parent_id \
+						) \
+					) \
+				) \
+		) ";
+	}
+
+	if (String(sRole) == "TrainingResponsible")
+	{
+		return "AND @person_id=ISNULL(( \
+			SELECT TOP 1 \
+				fm.person_id \
+			FROM collaborators AS emp \
+			INNER JOIN subdivisions AS s0 ON s0.id=emp.position_parent_id \
+			LEFT JOIN subdivisions AS s1 ON s1.id=s0.parent_object_id \
+			LEFT JOIN subdivisions AS s2 ON s2.id=s1.parent_object_id \
+			LEFT JOIN subdivisions AS s3 ON s3.id=s2.parent_object_id \
+			INNER JOIN func_managers AS fm ON fm.catalog=N'subdivision' \
+				AND fm.boss_type_id=@boss_type_id \
+				AND (fm.object_id=s0.id OR fm.object_id=s1.id OR fm.object_id=s2.id OR fm.object_id=s3.id) \
+			WHERE \
+				emp.id=rqs.person_id \
+			ORDER BY \
+				CASE \
+					WHEN fm.object_id=s0.id THEN 1 \
+					WHEN fm.object_id=s1.id THEN 2 \
+					WHEN fm.object_id=s2.id THEN 3 \
+					ELSE 4 \
+				END \
+		),( \
+			SELECT TOP 1 \
+				fm.person_id \
+			FROM collaborators AS emp \
+			INNER JOIN func_managers AS fm ON fm.object_id=emp.org_id \
+				AND fm.catalog=N'org' \
+				AND fm.boss_type_id=@boss_type_id \
+			WHERE \
+				emp.id=rqs.person_id \
+		)) ";
+	}
+
+	return "";
+}
+
+function getRequestsData(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
+	var iBossTypeId = 0;
+	var catBossType;
 	var arrRequests;
 	var iPage = 1;
 	var iPageSize = 10;
 	var iOffset = 0;
 	var sOrderBy = "";
 	var sFilterSql = "";
+	var sRoleSql = "";
 
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0) throw "Текущий сотрудник не определен";
@@ -162,12 +281,25 @@ function getRequestsData(data)
 
 	sOrderBy = getRequestsOrderBy(data);
 	sFilterSql = getRequestsFilterSql(data);
+	sRoleSql = getRequestsRoleSql(sRole);
+
+	if (String(sRole) == "TrainingResponsible")
+	{
+		catBossType = ArrayOptFirstElem(XQuery("for $elem in boss_types where $elem/code = 'TEST_education_manager' return $elem/Fields('id')"));
+		if (catBossType != undefined)
+		{
+			iBossTypeId = OptInt(catBossType.id, 0);
+		}
+	}
 
 	arrRequests = ArraySelectAll(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @boss_type_id bigint=" + iBossTypeId + "; \
 		DECLARE @offset INT = " + iOffset + "; \
 		DECLARE @limit INT = " + iPageSize + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
+			" + sRoleSql + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 		OFFSET @offset ROWS \
@@ -177,12 +309,15 @@ function getRequestsData(data)
 	return arrRequests;
 }
 
-function getRequestData(data)
+function getRequestData(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
 	var iRequestId = 0;
+	var iRequestPersonId = 0;
 	var catRequest;
+	var catBoss;
+	var catManager;
 
 	iRequestId = OptInt(data.GetOptProperty("id", 0), 0);
 	if (iRequestId == 0) throw "Заявка не указана";
@@ -194,31 +329,61 @@ function getRequestData(data)
 
 	catRequest = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @request_id bigint=" + iRequestId + "; \
-		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsSelectSql() + ", \
+			personId=rqs.person_id \
+		" + getRequestsFromSql(iYear, sRole) + " \
 			AND rqs.id=@request_id \
 	"));
 
 	if (catRequest == undefined) throw "Заявка не найдена";
 
+	iRequestPersonId = OptInt(catRequest.personId, 0);
+
+	if (String(sRole) == "SubdivisionManager")
+	{
+		catBoss = getDirectBoss(iRequestPersonId);
+		if (catBoss == undefined || OptInt(catBoss.id, 0) != iPersonId) throw "Заявка не найдена";
+	}
+	else if (String(sRole) == "TrainingResponsible")
+	{
+		catManager = getEducationManager(iRequestPersonId);
+		if (catManager == undefined || OptInt(catManager.id, 0) != iPersonId) throw "Заявка не найдена";
+	}
+
 	return catRequest;
 }
 
-function getRequestFilters(data)
+function getRequestFilters(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
+	var iBossTypeId = 0;
+	var catBossType;
 	var arrRequests;
 	var oRequestFilters;
+	var sRoleSql = "";
 
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	iYear = getRequestsYear();
+	sRoleSql = getRequestsRoleSql(sRole);
+
+	if (String(sRole) == "TrainingResponsible")
+	{
+		catBossType = ArrayOptFirstElem(XQuery("for $elem in boss_types where $elem/code = 'TEST_education_manager' return $elem/Fields('id')"));
+		if (catBossType != undefined)
+		{
+			iBossTypeId = OptInt(catBossType.id, 0);
+		}
+	}
 
 	arrRequests = ArraySelectAll(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @boss_type_id bigint=" + iBossTypeId + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
+			" + sRoleSql + " \
 	"));
 
 	oRequestFilters = new Object();
@@ -233,16 +398,19 @@ function getRequestFilters(data)
 	return oRequestFilters;
 }
 
-function getRequestsExcelRows(data)
+function getRequestsExcelRows(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
+	var iBossTypeId = 0;
+	var catBossType;
 	var arrRequests;
 	var arrExcelRows;
 	var catRequest;
 	var oRequest;
 	var sOrderBy = "";
 	var sFilterSql = "";
+	var sRoleSql = "";
 	var i;
 
 	iPersonId = OptInt(curUserID, 0);
@@ -251,10 +419,23 @@ function getRequestsExcelRows(data)
 	iYear = getRequestsYear();
 	sOrderBy = getRequestsOrderBy(data);
 	sFilterSql = getRequestsFilterSql(data);
+	sRoleSql = getRequestsRoleSql(sRole);
+
+	if (String(sRole) == "TrainingResponsible")
+	{
+		catBossType = ArrayOptFirstElem(XQuery("for $elem in boss_types where $elem/code = 'TEST_education_manager' return $elem/Fields('id')"));
+		if (catBossType != undefined)
+		{
+			iBossTypeId = OptInt(catBossType.id, 0);
+		}
+	}
 
 	arrRequests = ArraySelectAll(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @boss_type_id bigint=" + iBossTypeId + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
+			" + sRoleSql + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 	"));
@@ -329,13 +510,13 @@ function getRequestsExcelColumns()
 	return arrExcelColumns;
 }
 
-function exportRequestsExcel(data)
+function exportRequestsExcel(data, sRole)
 {
 	var arrExcelRows;
 	var arrExcelColumns;
 	var oFile;
 
-	arrExcelRows = getRequestsExcelRows(data);
+	arrExcelRows = getRequestsExcelRows(data, sRole);
 	arrExcelColumns = getRequestsExcelColumns();
 
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/excel.js");
@@ -344,12 +525,13 @@ function exportRequestsExcel(data)
 	return oFile;
 }
 
-function updateRequest(data)
+function updateRequest(data, sRole)
 {
 	var iRequestId = 0;
 	var sWorkflowState = "";
 	var sCurrentWorkflowState = "";
 	var sWfAction = "";
+	var sReason = "";
 	var iPersonId = 0;
 	var iWorkflowId = 0;
 	var oFindRequest;
@@ -374,12 +556,14 @@ function updateRequest(data)
 	sWorkflowState = Trim(String(data.GetOptProperty("workflowState", "")));
 	if (sWorkflowState == "") throw "Некорректный этап заявки";
 
+	if (sRole != "SubdivisionManager" && sRole != "TrainingResponsible" && sRole != "Curator") throw "Согласование заявки недоступно для выбранной роли";
+
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
 	oFindRequest = new Object();
 	oFindRequest.id = iRequestId;
-	catRequest = getRequestData(oFindRequest);
+	catRequest = getRequestData(oFindRequest, sRole);
 	oBudgetOp = undefined;
 
 	docRequest = tools.open_doc(iRequestId);
@@ -404,6 +588,17 @@ function updateRequest(data)
 		sWfAction = "complete_training";
 
 	if (sWfAction == "") throw "Некорректный этап заявки";
+
+	if ((sWfAction == "approve_boss" || sWfAction == "reject_boss") && sRole != "SubdivisionManager") throw "Действие недоступно для выбранной роли";
+	if ((sWfAction == "approve_edu" || sWfAction == "reject_edu") && sRole != "TrainingResponsible") throw "Действие недоступно для выбранной роли";
+	if ((sWfAction == "pay" || sWfAction == "start_training" || sWfAction == "complete_training") && sRole != "Curator") throw "Действие недоступно для выбранной роли";
+
+	sReason = Trim(String(data.GetOptProperty("reason", "")));
+	if (sWfAction == "reject_boss" || sWfAction == "reject_edu")
+	{
+		if (sReason == "") throw "Причина отказа не указана";
+		teRequest.custom_elems.ObtainChildByKey("reason").value = sReason;
+	}
 
 	iWorkflowId = OptInt(teRequest.workflow_id, 0);
 	if (iWorkflowId == 0) throw "Документооборот заявки не определен";

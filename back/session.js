@@ -7,10 +7,10 @@ function dispatch(sAction, data) {
 	var result;
 
 	if (sAction == "getCurrentUser") {
-		result = getCurrentUser(data);
+		result = getCurrentUser();
 	}
 	else if (sAction == "logout") {
-		result = logout(data);
+		result = logout();
 	}
 
 	EnableLog(sLog, false)
@@ -18,35 +18,14 @@ function dispatch(sAction, data) {
 	return result;
 }
 
-function getCurrentUserRoles(iUserId)
-{
-	var arrRoles = new Array();
-	var catSuperAdminMember = undefined;
-
-	iUserId = OptInt(iUserId, 0);
-	if (iUserId == 0)
-	{
-		throw "Текущий сотрудник не определен";
-	}
-
-	arrRoles.push("Employee");
-
-	catSuperAdminMember = ArrayOptFirstElem(XQuery("for $elem in group_collaborators where $elem/code = " + XQueryLiteral("TEST_training_superadmins_group") + " and $elem/collaborator_id = " + iUserId + " return $elem/Fields('id')"));
-	if (catSuperAdminMember != undefined)
-	{
-		arrRoles.push("SuperAdmin");
-	}
-
-	return arrRoles;
-}
-
-function getCurrentUser(data)
+function getCurrentUser()
 {
 	var iUserId = 0;
 	var oUser = undefined;
 	var oData = new Object();
 
 	iUserId = OptInt(curUserID, 0);
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
 	oUser = ArrayOptFirstElem(XQuery("for $elem in collaborators where $elem/id = " + iUserId + " return $elem/Fields('id','fullname','email')"));
 
 	if (oUser == undefined)
@@ -64,7 +43,7 @@ function getCurrentUser(data)
 
 
 
-function logout(data)
+function logout()
 {
 	var oData = new Object();
 

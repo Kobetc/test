@@ -2,10 +2,11 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { exportRequestsExcel, getRequestData, getRequestFilters, getRequestsData, updateRequest as updateRequestApi } from '@/api/requests_for_approve'
 import type { ApiExportRequestParams } from '@/model/api'
-import type { Request, RequestFilters, UpdateRequestParams } from '@/model/request'
+import type { RequestFilters, RequestForApprove, UpdateRequestParams } from '@/model/request'
+import { useSessionStore } from '@/store/session'
 
 export const useRequestsForApproveStore = defineStore('requests_for_approve', () => {
-	const items = ref<Request[]>([])
+	const items = ref<RequestForApprove[]>([])
 	const total = ref(0)
 	const page = ref(1)
 	const pageSize = ref(10)
@@ -29,7 +30,7 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 		createDate: [],
 		workflowStateName: [],
 	})
-	const viewedRequest = ref<Request | null>(null)
+	const viewedRequest = ref<RequestForApprove | null>(null)
 	const isRequestDetailsDialogOpen = ref(false)
 	const isRequestDetailsLoadErrorOpen = ref(false)
 
@@ -57,7 +58,7 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 	}
 
 	async function loadRequests(): Promise<void> {
-		const response = await getRequestsData({
+		const response = await getRequestsData(useSessionStore().currentRole, {
 			page: page.value,
 			pageSize: pageSize.value,
 			...getCommonRequestParams(),
@@ -68,7 +69,7 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 	}
 
 	async function exportExcel(): Promise<void> {
-		const response = await exportRequestsExcel(getCommonRequestParams())
+		const response = await exportRequestsExcel(useSessionStore().currentRole, getCommonRequestParams())
 		const downloadUrl = response.result?.download_url ?? ''
 
 		if (downloadUrl === '') {
@@ -82,7 +83,7 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 	}
 
 	async function loadFilterOptions(): Promise<void> {
-		const response = await getRequestFilters()
+		const response = await getRequestFilters(useSessionStore().currentRole)
 
 		filterOptions.value = {
 			name: (response.result?.name ?? []).map((value) => value ?? '').filter((value) => value !== ''),
@@ -149,7 +150,7 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 		isRequestDetailsLoadErrorOpen.value = false
 
 		try {
-			const response = await getRequestData({ id: requestId })
+			const response = await getRequestData(useSessionStore().currentRole, { id: requestId })
 
 			if (response.result == null) {
 				isRequestDetailsLoadErrorOpen.value = true
@@ -164,7 +165,7 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 		}
 	}
 
-	async function openRequestDetailsDialog(request: Request): Promise<void> {
+	async function openRequestDetailsDialog(request: RequestForApprove): Promise<void> {
 		const requestId = request.id
 
 		if (requestId == null || requestId === '') {
@@ -174,17 +175,18 @@ export const useRequestsForApproveStore = defineStore('requests_for_approve', ()
 		await openRequestDetailsById(requestId)
 	}
 
-	async function updateRequest(request: Request, workflowState: string): Promise<void> {
+	async function updateRequest(request: RequestForApprove, workflowState: string, reason?: string): Promise<void> {
 		const requestId = request.id
 
 		if (requestId == null || requestId === '') {
 			return
 		}
 
-		await updateRequestApi({
+		await updateRequestApi(useSessionStore().currentRole, {
 			requestId,
 			justification: '',
 			workflowState: workflowState as UpdateRequestParams['workflowState'],
+			reason,
 		})
 		await loadRequests()
 

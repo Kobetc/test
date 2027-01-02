@@ -1,31 +1,51 @@
 ﻿<%
 var sLog = "My_Requests";
 
-function dispatch(sAction, data) {
+function dispatch(sAction, data, sRole) {
 	EnableLog(sLog, true)
 
 	var result;
+	var iUserId;
+
+	iUserId = OptInt(curUserID, 0);
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
+
+	// Мои заявки видят только сотрудник и наблюдатель.
+	if (sRole == "Anonymous")
+	{
+		throw "Анонимному пользователю доступ запрещен";
+	}
+
+	if (sRole != "Employee" && sRole != "Observer")
+	{
+		throw "Раздел моих заявок недоступен для выбранной роли";
+	}
+
+	if (!checkCurrentUserRole(iUserId, sRole))
+	{
+		throw "Выбранная роль недоступна текущему пользователю";
+	}
 
 	if (sAction == "getRequestData") {
-		result = getRequestData(data);
+		result = getRequestData(data, sRole);
 	}
 	else if (sAction == "getRequestsData") {
-		result = getRequestsData(data);
+		result = getRequestsData(data, sRole);
 	}
 	else if (sAction == "getRequestFilters") {
-		result = getRequestFilters(data);
+		result = getRequestFilters(data, sRole);
 	}
 	else if (sAction == "exportRequestsExcel") {
-		result = exportRequestsExcel(data);
+		result = exportRequestsExcel(data, sRole);
 	}
 	else if (sAction == "createRequest") {
-		result = createRequest(data);
+		result = createRequest(data, sRole);
 	}
 	else if (sAction == "updateRequest") {
-		result = updateRequest(data);
+		result = updateRequest(data, sRole);
 	}
 	else if (sAction == "cancelRequest") {
-		result = cancelRequest(data);
+		result = cancelRequest(data, sRole);
 	}
 
 	EnableLog(sLog, false)
@@ -121,22 +141,30 @@ function getRequestsSelectSql()
 			createDate=CONVERT(varchar(10), rqs.create_date, 23), \
 			workflowState=rqs.workflow_state, \
 			workflowStateName=rqs.workflow_state_name, \
-			justification=rq.data.value('(request/custom_elems/custom_elem[name=''justification'']/value)[1]', 'nvarchar(max)') ";
+			justification=rq.data.value('(request/custom_elems/custom_elem[name=''justification'']/value)[1]', 'nvarchar(max)'), \
+			reason=rq.data.value('(request/custom_elems/custom_elem[name=''reason'']/value)[1]', 'nvarchar(max)') ";
 }
 
-function getRequestsFromSql(iYear)
+function getRequestsFromSql(iYear, sRole)
 {
+	var sPersonSql = "rqs.person_id=@person_id AND ";
+
+	// Наблюдатель открывает заявки всех сотрудников.
+	if (String(sRole) == "Observer")
+	{
+		sPersonSql = "";
+	}
+
 	return "FROM requests AS rqs \
 		JOIN request AS rq ON rq.id=rqs.id \
 		JOIN events AS evs ON evs.id=rqs.object_id \
 		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
 		WHERE \
-			rqs.person_id=@person_id \
-			AND eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
+			" + sPersonSql + "eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
 			AND (YEAR(evs.start_date)=" + iYear + " OR YEAR(evs.finish_date)=" + iYear + ") ";
 }
 
-function getRequestsData(data)
+function getRequestsData(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -174,7 +202,7 @@ function getRequestsData(data)
 		DECLARE @offset INT = " + iOffset + "; \
 		DECLARE @limit INT = " + iPageSize + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 		OFFSET @offset ROWS \
@@ -184,7 +212,7 @@ function getRequestsData(data)
 	return arrRequests;
 }
 
-function getRequestData(data)
+function getRequestData(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -203,7 +231,7 @@ function getRequestData(data)
 		DECLARE @person_id bigint=" + iPersonId + "; \
 		DECLARE @request_id bigint=" + iRequestId + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
 			AND rqs.id=@request_id \
 	"));
 
@@ -212,7 +240,7 @@ function getRequestData(data)
 	return catRequest;
 }
 
-function getRequestFilters(data)
+function getRequestFilters(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -227,7 +255,7 @@ function getRequestFilters(data)
 	arrRequests = ArraySelectAll(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
 	"));
 
 	oRequestFilters = new Object();
@@ -242,7 +270,7 @@ function getRequestFilters(data)
 	return oRequestFilters;
 }
 
-function getRequestsExcelRows(data)
+function getRequestsExcelRows(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -264,7 +292,7 @@ function getRequestsExcelRows(data)
 	arrRequests = ArraySelectAll(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
 		" + getRequestsSelectSql() + " \
-		" + getRequestsFromSql(iYear) + " \
+		" + getRequestsFromSql(iYear, sRole) + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 	"));
@@ -339,13 +367,13 @@ function getRequestsExcelColumns()
 	return arrExcelColumns;
 }
 
-function exportRequestsExcel(data)
+function exportRequestsExcel(data, sRole)
 {
 	var arrExcelRows;
 	var arrExcelColumns;
 	var oFile;
 
-	arrExcelRows = getRequestsExcelRows(data);
+	arrExcelRows = getRequestsExcelRows(data, sRole);
 	arrExcelColumns = getRequestsExcelColumns();
 
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/excel.js");
@@ -354,17 +382,18 @@ function exportRequestsExcel(data)
 	return oFile;
 }
 
-function createRequest(data)
+function createRequest(data, sRole)
 {
 	var iEventId = 0;
 	var sJustification = "";
 	var sWorkflowState = "";
+	var sWfAction = "";
 	var iPersonId = 0;
+	var iYear = 0;
 	var catRequestType = undefined;
 	var iRequestTypeId = 0;
 	var catExistingRequest = undefined;
 	var catEvent = undefined;
-	var dStartDate;
 	var iWorkflowId = 0;
 	var docRequest;
 	var teRequest;
@@ -386,8 +415,12 @@ function createRequest(data)
 	sWorkflowState = Trim(String(data.GetOptProperty("workflowState", "")));
 	if (sWorkflowState != "draft" && sWorkflowState != "on_approve") throw "Некорректный этап заявки";
 
+	if (sRole != "Employee") throw "Подача заявки недоступна для выбранной роли";
+
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0) throw "Текущий сотрудник не определен";
+
+	iYear = getRequestsYear();
 
 	catExistingRequest = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
@@ -398,26 +431,23 @@ function createRequest(data)
 		WHERE \
 			rqs.person_id=@person_id \
 			AND rqs.object_id=@event_id \
-			AND rqs.workflow_state<>'rejected' \
+			AND rqs.workflow_state NOT IN ('rejected','cancelled') \
 	"));
 	if (catExistingRequest != undefined) throw "Заявка на это мероприятие уже существует";
 
 	catEvent = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @event_id bigint=" + iEventId + "; \
 		SELECT \
-			id=evs.id, \
-			status_id=evs.status_id, \
-			start_date=evs.start_date \
+			id=evs.id \
 		FROM events AS evs \
+		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
 		WHERE \
 			evs.id=@event_id \
+			AND eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
+			AND evs.status_id IN ('plan','active') \
+			AND (YEAR(evs.start_date)=" + iYear + " OR YEAR(evs.finish_date)=" + iYear + ") \
 	"));
 	if (catEvent == undefined) throw "Мероприятие не найдено";
-
-	if (String(catEvent.status_id) != "plan") throw "Мероприятие недоступно для заявки";
-
-	dStartDate = OptDate(catEvent.start_date);
-	if (dStartDate == undefined || dStartDate <= Date()) throw "Дата начала мероприятия должна быть больше текущей даты";
 
 	catRequestType = ArrayOptFirstElem(XQuery("sql:\
 		SELECT \
@@ -458,6 +488,7 @@ function createRequest(data)
 	curObjectID = docRequest.DocID;
 	curUserID = Int(iPersonId);
 	curUser = teUser;
+	sWfAction = sWorkflowState;
 	
 	oWorkflowActionResult = tools.workflow_action_process(docRequest, sWorkflowState, iWorkflowId, teWorkflow, null, true, null, teUser);
 
@@ -474,11 +505,12 @@ function createRequest(data)
 	return oData;
 }
 
-function updateRequest(data)
+function updateRequest(data, sRole)
 {
 	var iRequestId = 0;
 	var sJustification = "";
 	var sWorkflowState = "";
+	var sWfAction = "";
 	var iPersonId = 0;
 	var iWorkflowId = 0;
 	var docRequest;
@@ -499,7 +531,9 @@ function updateRequest(data)
 	if (sJustification == "") throw "Обоснование не указано";
 
 	sWorkflowState = Trim(String(data.GetOptProperty("workflowState", "")));
-	if (sWorkflowState == "") throw "Некорректный этап заявки";
+	if (sWorkflowState != "draft" && sWorkflowState != "on_approve") throw "Некорректный этап заявки";
+
+	if (sRole != "Employee") throw "Изменение заявки недоступно для выбранной роли";
 
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0) throw "Текущий сотрудник не определен";
@@ -529,6 +563,7 @@ function updateRequest(data)
 	curObjectID = docRequest.DocID;
 	curUserID = Int(iPersonId);
 	curUser = teUser;
+	sWfAction = sWorkflowState;
 
 	oWorkflowActionResult = tools.workflow_action_process(docRequest, sWorkflowState, iWorkflowId, teWorkflow, null, true, null, teUser);
 
@@ -545,11 +580,13 @@ function updateRequest(data)
 	return oData;
 }
 
-function cancelRequest(data)
+function cancelRequest(data, sRole)
 {
 	var iRequestId = 0;
 	var iPersonId = 0;
 	var iWorkflowId = 0;
+	var sWorkflowState = "";
+	var sWfAction = "";
 	var docRequest;
 	var teRequest;
 	var docWorkflow;
@@ -564,6 +601,8 @@ function cancelRequest(data)
 	iRequestId = OptInt(data.GetOptProperty("requestId", 0), 0);
 	if (iRequestId == 0) throw "Заявка не указана";
 
+	if (sRole != "Employee") throw "Отмена заявки недоступна для выбранной роли";
+
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0) throw "Текущий сотрудник не определен";
 
@@ -573,7 +612,8 @@ function cancelRequest(data)
 	teRequest = docRequest.TopElem;
 	if (OptInt(teRequest.person_id, 0) != iPersonId) throw "Заявка не найдена";
 
-	if (String(teRequest.workflow_state) != "draft") throw "Отменить можно только черновик";
+	sWorkflowState = String(teRequest.workflow_state);
+	if (sWorkflowState != "draft" && sWorkflowState != "on_approve") throw "Отменить можно только черновик или заявку на согласовании";
 
 	iWorkflowId = OptInt(teRequest.workflow_id, 0);
 	if (iWorkflowId == 0) throw "Документооборот заявки не определен";
@@ -590,6 +630,7 @@ function cancelRequest(data)
 	curObjectID = docRequest.DocID;
 	curUserID = Int(iPersonId);
 	curUser = teUser;
+	sWfAction = "cancelled";
 
 	oWorkflowActionResult = tools.workflow_action_process(docRequest, "cancelled", iWorkflowId, teWorkflow, null, true, null, teUser);
 

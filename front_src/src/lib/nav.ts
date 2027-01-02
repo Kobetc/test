@@ -1,14 +1,10 @@
 import type { UserRole } from '@/model/role'
 import type { RouteRecordRaw } from 'vue-router'
 
-export function getVisibleNavRoutes(routes: readonly RouteRecordRaw[], currentRole: UserRole | null): RouteRecordRaw[] {
+export function getVisibleNavRoutes(routes: readonly RouteRecordRaw[], currentRole: UserRole): RouteRecordRaw[] {
 	return routes.filter((route) => {
-		if (!route.meta?.nav || !route.meta.title) {
+		if (!route.meta?.nav || !route.meta.title || !route.meta.roles) {
 			return false
-		}
-
-		if (currentRole == null || !route.meta.roles) {
-			return true
 		}
 
 		return route.meta.roles.includes(currentRole)

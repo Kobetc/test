@@ -45,6 +45,7 @@ var sModuleUrl = "";
 var oResult = null;
 var bApiError = false;
 var sApiMessage = "";
+var sRole = "";
 
 try {
 	if (OptInt(curUserID, 0) == 0) {
@@ -60,33 +61,39 @@ try {
 
 		sClass = Trim(String(oBody.GetOptProperty("class", oRequest.GetOptProperty("class", ""))));
 		sAction = Trim(String(oBody.GetOptProperty("action", oRequest.GetOptProperty("action", ""))));
+		sRole = Trim(String(oBody.GetOptProperty("role", oRequest.GetOptProperty("role", ""))));
 		oData = oBody.GetOptProperty("data", null);
 
 		if (oData == null || DataType(oData) != "object") {
 			oData = new Object();
 		}
 
-		sModuleUrl = apiModuleUrl(sClass);
-
-		if (sModuleUrl == "") {
-			apiResponse(true, 404, "Неизвестный метод", null);
+		if (sRole == "") {
+			apiResponse(true, 500, "Неизвестная роль", null);
 		} else {
-			Server.Execute(sModuleUrl);
-			oResult = dispatch(sAction, oData);
+			sModuleUrl = apiModuleUrl(sClass);
 
-			if (oResult == undefined) {
+			if (sModuleUrl == "") {
 				apiResponse(true, 404, "Неизвестный метод", null);
 			} else {
-				bApiError = false;
-				sApiMessage = "success";
+				Server.Execute(sModuleUrl);
+				oResult = dispatch(sAction, oData, sRole);
 
-				if (ObjectType(oResult) == "JsObject") {
-					bApiError = tools_web.is_true(oResult.GetOptProperty("error", false));
-					sApiMessage = Trim(String(oResult.GetOptProperty("message", sApiMessage)));
+				if (oResult == undefined) {
+					apiResponse(true, 404, "Неизвестный метод", null);
+				} else {
+					bApiError = false;
+					sApiMessage = "success";
+
+					if (ObjectType(oResult) == "JsObject") {
+						bApiError = tools_web.is_true(oResult.GetOptProperty("error", false));
+						sApiMessage = Trim(String(oResult.GetOptProperty("message", sApiMessage)));
+					}
+					apiResponse(bApiError, 200, sApiMessage, oResult);
 				}
-				apiResponse(bApiError, 200, sApiMessage, oResult);
 			}
 		}
+	
 	}
 } catch (err) {
 	apiResponse(true, 500, String(err), null);

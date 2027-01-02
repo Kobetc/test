@@ -6,6 +6,7 @@ import type { ApiExportRequestParams } from '@/model/api'
 import type { AvailableEvent } from '@/model/events'
 import type { CreatedRequest, CreateRequestParams, Request, RequestFilters, RequestWorkflowState as RequestWorkflowStateCode } from '@/model/request'
 import { useEventsStore } from '@/store/events'
+import { useSessionStore } from '@/store/session'
 
 export const useMyRequestsStore = defineStore('my_requests', () => {
 	const items = ref<Request[]>([])
@@ -65,7 +66,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 	}
 
 	async function loadRequests(): Promise<void> {
-		const response = await getRequestsData({
+		const response = await getRequestsData(useSessionStore().currentRole, {
 			page: page.value,
 			pageSize: pageSize.value,
 			...getCommonRequestParams(),
@@ -76,7 +77,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 	}
 
 	async function exportExcel(): Promise<void> {
-		const response = await exportRequestsExcel(getCommonRequestParams())
+		const response = await exportRequestsExcel(useSessionStore().currentRole, getCommonRequestParams())
 		const downloadUrl = response.result?.download_url ?? ''
 
 		if (downloadUrl === '') {
@@ -90,7 +91,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 	}
 
 	async function loadFilterOptions(): Promise<void> {
-		const response = await getRequestFilters()
+		const response = await getRequestFilters(useSessionStore().currentRole)
 
 		filterOptions.value = {
 			name: (response.result?.name ?? []).map((value) => value ?? '').filter((value) => value !== ''),
@@ -157,7 +158,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 	}
 
 	async function createRequest(request: CreateRequestParams): Promise<CreatedRequest | null> {
-		const response = await createRequestApi(request)
+		const response = await createRequestApi(useSessionStore().currentRole, request)
 
 		return response.result
 	}
@@ -199,7 +200,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 		isRequestDetailsLoadErrorOpen.value = false
 
 		try {
-			const response = await getRequestData({ id: requestId })
+			const response = await getRequestData(useSessionStore().currentRole, { id: requestId })
 
 			if (response.result == null) {
 				isRequestDetailsLoadErrorOpen.value = true
@@ -234,7 +235,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 	}
 
 	function openRequestCancelDialog(request: Request): void {
-		if (request.id == null || request.id === '' || request.workflowState !== RequestWorkflowState.Draft) {
+		if (request.id == null || request.id === '' || (request.workflowState !== RequestWorkflowState.Draft && request.workflowState !== RequestWorkflowState.OnApprove)) {
 			return
 		}
 
@@ -276,7 +277,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 			return
 		}
 
-		await updateRequestApi({
+		await updateRequestApi(useSessionStore().currentRole, {
 			requestId,
 			justification,
 			workflowState,
@@ -300,7 +301,7 @@ export const useMyRequestsStore = defineStore('my_requests', () => {
 			return
 		}
 
-		await cancelRequestApi({
+		await cancelRequestApi(useSessionStore().currentRole, {
 			requestId,
 		})
 		isRequestCancelDialogOpen.value = false

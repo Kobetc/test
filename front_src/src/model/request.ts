@@ -15,7 +15,9 @@ export interface RequestWriteParams {
 	workflowState: RequestWorkflowState
 }
 
-export type UpdateRequestParams = Pick<RequestWriteParams, 'requestId' | 'justification' | 'workflowState'>
+export type UpdateRequestParams = Pick<RequestWriteParams, 'requestId' | 'justification' | 'workflowState'> & {
+	reason?: string
+}
 
 export type CancelRequestParams = Pick<RequestWriteParams, 'requestId'>
 
@@ -36,7 +38,15 @@ export interface Request {
 	workflowState: string | null
 	workflowStateName: string | null
 	justification: string | null
+	reason: string | null
 	total: number | null
+}
+
+export interface RequestForApprove extends Request {
+	approvedBossFullname: string | null
+	approvedBossDate: string | null
+	approvedEduFullname: string | null
+	approvedEduDate: string | null
 }
 
 export interface RequestFilters {

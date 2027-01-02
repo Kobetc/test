@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { exportAvailableEventsExcel, getAvailableEventData, getAvailableEventFilters, getAvailableEventsData } from '@/api/events'
 import { useMyRequestsStore } from '@/store/my_requests'
+import { useSessionStore } from '@/store/session'
 import type { ApiExportRequestParams } from '@/model/api'
 import type { AvailableEvent, AvailableEventFilters } from '@/model/events'
 
@@ -52,7 +53,7 @@ export const useEventsStore = defineStore('events', () => {
 	}
 
 	async function loadEvents(): Promise<void> {
-		const response = await getAvailableEventsData({
+		const response = await getAvailableEventsData(useSessionStore().currentRole, {
 			page: page.value,
 			pageSize: pageSize.value,
 			...getCommonRequestParams(),
@@ -63,7 +64,7 @@ export const useEventsStore = defineStore('events', () => {
 	}
 
 	async function exportExcel(): Promise<void> {
-		const response = await exportAvailableEventsExcel(getCommonRequestParams())
+		const response = await exportAvailableEventsExcel(useSessionStore().currentRole, getCommonRequestParams())
 		const downloadUrl = response.result?.download_url ?? ''
 
 		if (downloadUrl === '') {
@@ -77,7 +78,7 @@ export const useEventsStore = defineStore('events', () => {
 	}
 
 	async function loadFilterOptions(): Promise<void> {
-		const response = await getAvailableEventFilters()
+		const response = await getAvailableEventFilters(useSessionStore().currentRole)
 
 		filterOptions.value = {
 			name: (response.result?.name ?? []).map((value) => (value ?? "")).filter(value => !!value),
@@ -142,7 +143,7 @@ export const useEventsStore = defineStore('events', () => {
 		isEventDetailsLoadErrorOpen.value = false
 
 		try {
-			const response = await getAvailableEventData({ id: eventId })
+			const response = await getAvailableEventData(useSessionStore().currentRole, { id: eventId })
 
 			if (response.result == null) {
 				isEventDetailsLoadErrorOpen.value = true
