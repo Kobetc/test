@@ -89,6 +89,7 @@ const workflowLog = computed(() => viewedRequest.value?.workflowLog ?? [])
 						<RequestStatusChip
 							v-if="item.finishState"
 							:workflow-state="item.finishState"
+							:reason="viewedRequest?.reason"
 						/>
 					</template>
 					<template #no-data>

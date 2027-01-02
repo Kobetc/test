@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRoute, useRouter } from 'vue-router'
 import { getWebSoftLogoutHref } from '@/constants/auth'
+import { Routes } from '@/constants/router'
 import { useSessionStore } from '@/store/session'
 import type { UserRole } from '@/model/role'
 import { roleTitles } from '@/constants/role'
 
+const route = useRoute()
+const router = useRouter()
 const sessionStore = useSessionStore()
 const { user, roles, currentRole } = storeToRefs(sessionStore)
 
@@ -19,12 +23,17 @@ const isOpen = ref(false)
 const isLogoutConfirmOpen = ref(false)
 const menuWidth = ref<number>()
 
-function onRoleChange(nextRole: UserRole | null): void {
-	if (nextRole == null) {
+async function onRoleChange(nextRole: UserRole | null): Promise<void> {
+	if (nextRole == null || nextRole === currentRole.value) {
 		return
 	}
 
 	sessionStore.setCurrentRole(nextRole)
+
+	const routeRoles = route.meta.roles
+	if (routeRoles != null && !routeRoles.includes(nextRole)) {
+		await router.replace({ name: Routes.Home.name })
+	}
 }
 
 function openLogoutConfirm(): void {

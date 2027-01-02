@@ -2,9 +2,12 @@
 import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import InfoAlertDialog from '@/components/info-alert-dialog/InfoAlertDialog.vue'
+import { UserRole } from '@/constants/role'
 import { useEventsStore } from '@/store/events'
+import { useSessionStore } from '@/store/session'
 
 const eventsStore = useEventsStore()
+const { currentRole } = storeToRefs(useSessionStore())
 const { isEventDetailsDialogOpen, isEventDetailsLoadErrorOpen, viewedEvent } = storeToRefs(eventsStore)
 
 const eventFields = computed(() => [
@@ -15,7 +18,8 @@ const eventFields = computed(() => [
 	{ label: 'Дата окончания', value: viewedEvent.value?.finishDate ?? '' },
 ])
 
-const canApply = computed(() => viewedEvent.value != null && !viewedEvent.value.existRequestId)
+const canShowApply = computed(() => currentRole.value === UserRole.Employee)
+const canApply = computed(() => canShowApply.value && viewedEvent.value != null && !viewedEvent.value.existRequestId)
 
 const applyTooltipText = computed(() => {
 	if (viewedEvent.value == null) {
@@ -65,7 +69,7 @@ const applyTooltipText = computed(() => {
 				>
 					Отменить
 				</VBtn>
-				<div>
+				<div v-if="canShowApply">
 					<VBtn
 						color="primary"
 						variant="flat"

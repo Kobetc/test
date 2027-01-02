@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
@@ -10,25 +10,18 @@ import PagePagination from '@/components/page-pagination/PagePagination.vue'
 import EventDetailsDialog from '@/components/event-details-dialog/EventDetailsDialog.vue'
 import RequestCreateDialog from '@/components/request-create-dialog/RequestCreateDialog.vue'
 import TableActionButtons from '@/components/table-action-buttons/TableActionButtons.vue'
+import { UserRole } from '@/constants/role'
 import { EventsRouteQuery, Routes } from '@/constants/router'
 import { getRouteQueryParam } from '@/lib/route-query'
 import { useEventsStore } from '@/store/events'
 import { useMyRequestsStore } from '@/store/my_requests'
+import { useSessionStore } from '@/store/session'
 import type { AvailableEvent } from '@/model/events'
 import type { DataTableHeader } from 'vuetify'
 
 const eventActions = [
 	{ key: 'apply', title: 'Подать заявку', disabledTitle: 'Заявка на данное мероприятие уже создана', icon: 'send' },
 ] as const
-
-const headers: DataTableHeader[] = [
-	{ title: 'Название', key: 'name', minWidth: 150, fixed: true },
-	{ title: 'Провайдер', key: 'provider', minWidth: 150 },
-	{ title: 'Стоимость', key: 'cost', minWidth: 150 },
-	{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
-	{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
-	{ title: '', key: 'apply', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
-]
 
 function isActionEnabled(event: AvailableEvent): boolean {
 	return !event.existRequestId
@@ -37,6 +30,25 @@ function isActionEnabled(event: AvailableEvent): boolean {
 const route = useRoute()
 const eventsStore = useEventsStore()
 const requestsStore = useMyRequestsStore()
+const { currentRole } = storeToRefs(useSessionStore())
+
+const canApply = computed(() => currentRole.value === UserRole.Employee)
+
+const headers = computed<DataTableHeader[]>(() => {
+	const columns: DataTableHeader[] = [
+		{ title: 'Название', key: 'name', minWidth: 180, fixed: true },
+		{ title: 'Провайдер', key: 'provider', minWidth: 180 },
+		{ title: 'Стоимость', key: 'cost', minWidth: 150 },
+		{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
+		{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
+	]
+
+	if (canApply.value) {
+		columns.push({ title: '', key: 'apply', sortable: false, minWidth: 150, align: 'center', fixed: 'end' })
+	}
+
+	return columns
+})
 const {
 	items,
 	page,
@@ -75,6 +87,16 @@ watch(
 		}
 	},
 )
+
+watch(currentRole, () => {
+	if (route.name !== Routes.Events.name) {
+		return
+	}
+
+	void eventsStore.loadEvents()
+	void eventsStore.loadFilterOptions()
+	openEventDetailsFromQuery()
+})
 
 function onEventRowClick(_event: Event, row: { item: AvailableEvent }): void {
 	void eventsStore.openEventDetailsDialog(row.item)
@@ -183,10 +205,14 @@ function onEventActionClick(event: AvailableEvent, action: (typeof eventActions)
 			@click:row="onEventRowClick"
 		>
 			<template #[`item.name`]="{ item }">
-				<LongTextCell :text="item.name" />
+				<LongTextCell
+					:text="item.name"
+				/>
 			</template>
 			<template #[`item.provider`]="{ item }">
-				<LongTextCell :text="item.provider" />
+				<LongTextCell
+					:text="item.provider"
+				/>
 			</template>
 			<template #[`item.apply`]="{ item }">
 				<TableActionButtons

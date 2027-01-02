@@ -1,22 +1,42 @@
 ﻿<%
 var sLog = "All Requests";
 
-function dispatch(sAction, data) {
+function dispatch(sAction, data, sRole) {
 	EnableLog(sLog, true)
 
 	var result;
+	var iUserId;
+
+	iUserId = OptInt(curUserID, 0);
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
+
+	// Все заявки видят только руководитель и наблюдатель.
+	if (sRole == "Anonymous")
+	{
+		throw "Анонимному пользователю доступ запрещен";
+	}
+
+	if (sRole != "SubdivisionManager" && sRole != "Observer")
+	{
+		throw "Раздел всех заявок недоступен для выбранной роли";
+	}
+
+	if (!checkCurrentUserRole(iUserId, sRole))
+	{
+		throw "Выбранная роль недоступна текущему пользователю";
+	}
 
 	if (sAction == "getRequestsData") {
-		result = getRequestsData(data);
+		result = getRequestsData(data, sRole);
 	}
 	else if (sAction == "getRequestData") {
-		result = getRequestData(data);
+		result = getRequestData(data, sRole);
 	}
 	else if (sAction == "getRequestFilters") {
-		result = getRequestFilters(data);
+		result = getRequestFilters(data, sRole);
 	}
 	else if (sAction == "exportRequestsExcel") {
-		result = exportRequestsExcel(data);
+		result = exportRequestsExcel(data, sRole);
 	}
 
 
@@ -131,7 +151,8 @@ function getRequestsSelectSql(bWithWorkflowLog)
 			createDate=CONVERT(varchar(10), rqs.create_date, 23), \
 			workflowState=rqs.workflow_state, \
 			workflowStateName=rqs.workflow_state_name, \
-			justification=rq.data.value('(request/custom_elems/custom_elem[name=''justification'']/value)[1]', 'nvarchar(max)') ";
+			justification=rq.data.value('(request/custom_elems/custom_elem[name=''justification'']/value)[1]', 'nvarchar(max)'), \
+			reason=rq.data.value('(request/custom_elems/custom_elem[name=''reason'']/value)[1]', 'nvarchar(max)') ";
 
 	if (bWithWorkflowLog)
 	{
@@ -139,18 +160,6 @@ function getRequestsSelectSql(bWithWorkflowLog)
 	}
 
 	return sSql;
-}
-
-function getRequestsFromSql()
-{
-	return "FROM requests AS rqs \
-		JOIN request AS rq ON rq.id=rqs.id \
-		JOIN collaborators AS cols ON cols.id=rqs.person_id \
-		JOIN events AS evs ON evs.id=rqs.object_id \
-		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
-		WHERE \
-			rqs.person_id=@person_id \
-			AND eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') ";
 }
 
 function getRequestByIdFromSql()
@@ -164,11 +173,44 @@ function getRequestByIdFromSql()
 			eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') ";
 }
 
-function getRequestData(data)
+function getRequestsRoleSql(sRole)
+{
+	if (String(sRole) == "SubdivisionManager")
+	{
+		return "AND rqs.person_id IN ( \
+			SELECT \
+				sub.id \
+			FROM collaborators AS me \
+			INNER JOIN collaborators AS sub ON sub.id<>me.id \
+			LEFT JOIN positions AS subpos ON subpos.id=sub.position_id \
+			WHERE \
+				me.id=@person_id \
+				AND ( \
+					sub.position_parent_id=me.position_parent_id \
+					OR ( \
+						ISNULL(subpos.is_boss,0)=1 \
+						AND sub.position_parent_id IN ( \
+							SELECT \
+								ch.id \
+							FROM subdivisions AS ch \
+							WHERE \
+								ch.parent_object_id=me.position_parent_id \
+						) \
+					) \
+				) \
+		) ";
+	}
+
+	return "";
+}
+
+function getRequestData(data, sRole)
 {
 	var iPersonId = 0;
 	var iRequestId = 0;
+	var iRequestPersonId = 0;
 	var catRequest;
+	var catBoss;
 
 	iRequestId = OptInt(data.GetOptProperty("id", 0), 0);
 	if (iRequestId == 0) throw "Заявка не указана";
@@ -181,17 +223,26 @@ function getRequestData(data)
 
 	catRequest = ArrayOptFirstElem(XQuery("sql:\
 		DECLARE @request_id bigint=" + iRequestId + "; \
-		" + getRequestsSelectSql(true) + " \
+		" + getRequestsSelectSql(true) + ", \
+			personId=rqs.person_id \
 		" + getRequestByIdFromSql() + " \
 			AND rqs.id=@request_id \
 	"));
 
 	if (catRequest == undefined) throw "Заявка не найдена";
 
+	iRequestPersonId = OptInt(catRequest.personId, 0);
+
+	if (String(sRole) == "SubdivisionManager")
+	{
+		catBoss = getDirectBoss(iRequestPersonId);
+		if (catBoss == undefined || OptInt(catBoss.id, 0) != iPersonId) throw "Заявка не найдена";
+	}
+
 	return catRequest;
 }
 
-function getRequestsData(data)
+function getRequestsData(data, sRole)
 {
 	var iPersonId = 0;
 	var arrRequests;
@@ -200,6 +251,7 @@ function getRequestsData(data)
 	var iOffset = 0;
 	var sOrderBy = "";
 	var sFilterSql = "";
+	var sRoleSql = "";
 
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0)
@@ -223,13 +275,15 @@ function getRequestsData(data)
 
 	sOrderBy = getRequestsOrderBy(data);
 	sFilterSql = getRequestsFilterSql(data);
+	sRoleSql = getRequestsRoleSql(sRole);
 
 	arrRequests = ArraySelectAll(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
 		DECLARE @offset INT = " + iOffset + "; \
 		DECLARE @limit INT = " + iPageSize + "; \
 		" + getRequestsSelectSql(true) + " \
-		" + getRequestsFromSql() + " \
+		" + getRequestByIdFromSql() + " \
+			" + sRoleSql + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 		OFFSET @offset ROWS \
@@ -239,11 +293,12 @@ function getRequestsData(data)
 	return arrRequests;
 }
 
-function getRequestFilters(data)
+function getRequestFilters(data, sRole)
 {
 	var iPersonId = 0;
 	var arrRequests;
 	var oRequestFilters;
+	var sRoleSql = "";
 
 	iPersonId = OptInt(curUserID, 0);
 	if (iPersonId == 0)
@@ -251,10 +306,13 @@ function getRequestFilters(data)
 		throw "Текущий сотрудник не определен";
 	}
 
+	sRoleSql = getRequestsRoleSql(sRole);
+
 	arrRequests = ArraySelectAll(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
 		" + getRequestsSelectSql(false) + " \
-		" + getRequestsFromSql() + " \
+		" + getRequestByIdFromSql() + " \
+			" + sRoleSql + " \
 	"));
 
 	oRequestFilters = new Object();
@@ -270,7 +328,7 @@ function getRequestFilters(data)
 	return oRequestFilters;
 }
 
-function getRequestsExcelRows(data)
+function getRequestsExcelRows(data, sRole)
 {
 	var iPersonId = 0;
 	var arrRequests;
@@ -279,6 +337,7 @@ function getRequestsExcelRows(data)
 	var oRequest;
 	var sOrderBy = "";
 	var sFilterSql = "";
+	var sRoleSql = "";
 	var i;
 
 	iPersonId = OptInt(curUserID, 0);
@@ -289,11 +348,13 @@ function getRequestsExcelRows(data)
 
 	sOrderBy = getRequestsOrderBy(data);
 	sFilterSql = getRequestsFilterSql(data);
+	sRoleSql = getRequestsRoleSql(sRole);
 
 	arrRequests = ArraySelectAll(XQuery("sql:\
 		DECLARE @person_id bigint=" + iPersonId + "; \
 		" + getRequestsSelectSql(false) + " \
-		" + getRequestsFromSql() + " \
+		" + getRequestByIdFromSql() + " \
+			" + sRoleSql + " \
 			" + sFilterSql + " \
 		ORDER BY " + sOrderBy + " \
 	"));
@@ -382,13 +443,13 @@ function getRequestsExcelColumns()
 	return arrExcelColumns;
 }
 
-function exportRequestsExcel(data)
+function exportRequestsExcel(data, sRole)
 {
 	var arrExcelRows;
 	var arrExcelColumns;
 	var oFile;
 
-	arrExcelRows = getRequestsExcelRows(data);
+	arrExcelRows = getRequestsExcelRows(data, sRole);
 	arrExcelColumns = getRequestsExcelColumns();
 
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/excel.js");

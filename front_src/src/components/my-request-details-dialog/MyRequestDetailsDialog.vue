@@ -3,19 +3,24 @@ import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import InfoAlertDialog from '@/components/info-alert-dialog/InfoAlertDialog.vue'
 import { RequestWorkflowState } from '@/constants/request'
+import { UserRole } from '@/constants/role'
 import { useMyRequestsStore } from '@/store/my_requests'
+import { useSessionStore } from '@/store/session'
 
 const requestsStore = useMyRequestsStore()
+const { currentRole } = storeToRefs(useSessionStore())
 const { isRequestDetailsDialogOpen, isRequestDetailsLoadErrorOpen, viewedRequest } = storeToRefs(requestsStore)
 
-const isDraft = computed(() => viewedRequest.value?.workflowState === RequestWorkflowState.Draft)
+const canManage = computed(() => currentRole.value === UserRole.Employee)
+const canEdit = computed(() => canManage.value && viewedRequest.value?.workflowState === RequestWorkflowState.Draft)
+const canCancel = computed(() => canManage.value && (viewedRequest.value?.workflowState === RequestWorkflowState.Draft || viewedRequest.value?.workflowState === RequestWorkflowState.OnApprove))
 
 const editTooltipText = computed(() =>
-	isDraft.value ? 'Редактировать заявку' : 'Редактировать можно только черновик',
+	canEdit.value ? 'Редактировать заявку' : 'Редактировать можно только черновик',
 )
 
 const cancelRequestTooltipText = computed(() =>
-	isDraft.value ? 'Отменить заявку' : 'Отменить можно только черновик',
+	canCancel.value ? 'Отменить заявку' : 'Отменить можно только черновик или заявку на согласовании',
 )
 
 const requestFields = computed(() => [
@@ -74,11 +79,11 @@ const requestFields = computed(() => [
 				>
 					Отмена
 				</VBtn>
-				<div>
+				<div v-if="canManage">
 					<VBtn
 						color="primary"
 						variant="flat"
-						:disabled="!isDraft"
+						:disabled="!canEdit"
 						@click="requestsStore.editFromRequestDetails()"
 					>
 						Редактировать заявку
@@ -89,11 +94,11 @@ const requestFields = computed(() => [
 						:text="editTooltipText"
 					/>
 				</div>
-				<div>
+				<div v-if="canManage">
 					<VBtn
 						color="primary"
 						variant="outlined"
-						:disabled="!isDraft"
+						:disabled="!canCancel"
 						@click="requestsStore.cancelFromRequestDetails()"
 					>
 						Отменить заявку

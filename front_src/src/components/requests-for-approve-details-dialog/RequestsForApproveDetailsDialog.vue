@@ -4,14 +4,14 @@ import { storeToRefs } from 'pinia'
 import InfoAlertDialog from '@/components/info-alert-dialog/InfoAlertDialog.vue'
 import { useRequestsForApproveStore } from '@/store/requests_for_approve'
 import type { TableAction } from '@/model/table-action'
-import type { Request } from '@/model/request'
+import type { RequestForApprove } from '@/model/request'
 
 const props = defineProps<{
 	actions: readonly T[]
 }>()
 
 const emit = defineEmits<{
-	action: [request: Request, action: T]
+	action: [request: RequestForApprove, action: T]
 }>()
 
 const requestsStore = useRequestsForApproveStore()

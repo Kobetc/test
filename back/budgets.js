@@ -1,17 +1,37 @@
 ﻿<%
-function dispatch(sAction, data) {
+function dispatch(sAction, data, sRole) {
 	EnableLog("Budgets", true)
 
 	var result;
+	var iUserId;
+
+	iUserId = OptInt(curUserID, 0);
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
+
+	// Бюджет видят только руководитель и ответственный за обучение.
+	if (sRole == "Anonymous")
+	{
+		throw "Анонимному пользователю доступ запрещен";
+	}
+
+	if (sRole != "SubdivisionManager" && sRole != "TrainingResponsible")
+	{
+		throw "Раздел бюджета недоступен для выбранной роли";
+	}
+
+	if (!checkCurrentUserRole(iUserId, sRole))
+	{
+		throw "Выбранная роль недоступна текущему пользователю";
+	}
 
 	if (sAction == "getTransfersData") {
-		result = getTransfersData(data);
+		result = getTransfersData(data, sRole);
 	}
 	else if (sAction == "getTransferFilters") {
-		result = getTransferFilters(data);
+		result = getTransferFilters(data, sRole);
 	}
 	else if (sAction == "exportTransfersExcel") {
-		result = exportTransfersExcel(data);
+		result = exportTransfersExcel(data, sRole);
 	}
 
 	EnableLog("Budgets", false)
@@ -129,7 +149,81 @@ function getTransfersFromSql()
 			b.id=@budget_id ";
 }
 
-function getTransfersData(data)
+function getBudgetBySubdivision(iSubdivisionId, iYear)
+{
+	var catBudget;
+
+	iSubdivisionId = OptInt(iSubdivisionId, 0);
+	if (iSubdivisionId == 0)
+	{
+		return undefined;
+	}
+
+	catBudget = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @subdivision_id bigint=" + iSubdivisionId + "; \
+		DECLARE @budget_year int=" + iYear + "; \
+		SELECT TOP 1 \
+			id=b.id, \
+			amount=b.amount, \
+			limit=b.limit, \
+			subdivision_id=b.subdivision_id, \
+			year=b.year \
+		FROM cc_test_budgets AS b \
+		WHERE \
+			b.subdivision_id=@subdivision_id \
+			AND b.year=@budget_year \
+	"));
+
+	return catBudget;
+}
+
+function getRoleBudget(iPersonId, iYear, sRole)
+{
+	var catBossType;
+	var iBossTypeId = 0;
+	var catAssign;
+	var iSubdivisionId = 0;
+
+	if (String(sRole) != "TrainingResponsible")
+	{
+		return getPersonBudget(iPersonId, iYear);
+	}
+
+	catBossType = ArrayOptFirstElem(XQuery("for $elem in boss_types where $elem/code = 'TEST_education_manager' return $elem/Fields('id')"));
+	if (catBossType == undefined)
+	{
+		return undefined;
+	}
+
+	iBossTypeId = OptInt(catBossType.id, 0);
+	if (iBossTypeId == 0)
+	{
+		return undefined;
+	}
+
+	catAssign = ArrayOptFirstElem(XQuery("sql:\
+		DECLARE @person_id bigint=" + iPersonId + "; \
+		DECLARE @boss_type_id bigint=" + iBossTypeId + "; \
+		SELECT TOP 1 \
+			object_id=fm.object_id \
+		FROM func_managers AS fm \
+		WHERE \
+			fm.person_id=@person_id \
+			AND fm.boss_type_id=@boss_type_id \
+			AND fm.catalog=N'subdivision' \
+			AND ISNULL(fm.is_finished,0)=0 \
+	"));
+
+	if (catAssign == undefined)
+	{
+		return undefined;
+	}
+
+	iSubdivisionId = OptInt(catAssign.object_id, 0);
+	return getBudgetBySubdivision(iSubdivisionId, iYear);
+}
+
+function getTransfersData(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -148,7 +242,7 @@ function getTransfersData(data)
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
 
 	iYear = getTransfersYear();
-	catBudget = getPersonBudget(iPersonId, iYear);
+	catBudget = getRoleBudget(iPersonId, iYear, sRole);
 	if (catBudget == undefined)
 	{
 		return new Array();
@@ -192,7 +286,7 @@ function getTransfersData(data)
 	return arrTransfers;
 }
 
-function getTransferFilters(data)
+function getTransferFilters(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -207,7 +301,7 @@ function getTransferFilters(data)
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
 
 	iYear = getTransfersYear();
-	catBudget = getPersonBudget(iPersonId, iYear);
+	catBudget = getRoleBudget(iPersonId, iYear, sRole);
 	if (catBudget == undefined)
 	{
 		oTransferFilters = new Object();
@@ -259,7 +353,7 @@ function getTransferFilters(data)
 	return oTransferFilters;
 }
 
-function getTransfersExcelRows(data)
+function getTransfersExcelRows(data, sRole)
 {
 	var iYear = 0;
 	var iPersonId = 0;
@@ -279,7 +373,7 @@ function getTransfersExcelRows(data)
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
 
 	iYear = getTransfersYear();
-	catBudget = getPersonBudget(iPersonId, iYear);
+	catBudget = getRoleBudget(iPersonId, iYear, sRole);
 	if (catBudget == undefined)
 	{
 		return new Array();
@@ -386,13 +480,13 @@ function getTransfersExcelColumns()
 	return arrExcelColumns;
 }
 
-function exportTransfersExcel(data)
+function exportTransfersExcel(data, sRole)
 {
 	var arrExcelRows;
 	var arrExcelColumns;
 	var oFile;
 
-	arrExcelRows = getTransfersExcelRows(data);
+	arrExcelRows = getTransfersExcelRows(data, sRole);
 	arrExcelColumns = getTransfersExcelColumns();
 
 	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/excel.js");

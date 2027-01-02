@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import { storeToRefs } from 'pinia'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
+import { UserRole } from '@/constants/role'
 import { Routes } from '@/constants/router'
+import { useSessionStore } from '@/store/session'
+
+const { currentRole } = storeToRefs(useSessionStore())
 </script>
 
 <template>
@@ -70,6 +75,7 @@ import { Routes } from '@/constants/router'
 		</VRow>
 
 		<VSheet
+			v-if="currentRole === UserRole.Employee"
 			class="d-flex flex-wrap align-center justify-space-between ga-5 pa-6"
 			rounded="xl"
 			variant="outlined"

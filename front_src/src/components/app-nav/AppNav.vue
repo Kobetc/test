@@ -11,7 +11,7 @@ const router = useRouter()
 const sessionStore = useSessionStore()
 const { currentRole } = storeToRefs(sessionStore)
 
-const items = computed(() => getVisibleNavRoutes(router.options.routes, currentRole.value ?? null))
+const items = computed(() => getVisibleNavRoutes(router.options.routes, currentRole.value))
 const currentPath = computed(() => route.path)
 </script>
 

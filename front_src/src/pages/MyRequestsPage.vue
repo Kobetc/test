@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
@@ -13,34 +13,51 @@ import RequestEditDialog from '@/components/my-request-edit-dialog/RequestEditDi
 import RequestStatusChip from '@/components/request-status-chip/RequestStatusChip.vue'
 import TableActionButtons from '@/components/table-action-buttons/TableActionButtons.vue'
 import { RequestWorkflowState } from '@/constants/request'
+import { UserRole } from '@/constants/role'
 import { MyRequestsRouteQuery, Routes } from '@/constants/router'
 import { getRouteQueryParam } from '@/lib/route-query'
 import { useMyRequestsStore } from '@/store/my_requests'
+import { useSessionStore } from '@/store/session'
 import type { Request } from '@/model/request'
 import type { DataTableHeader } from 'vuetify'
 
 const requestActions = [
-	{ key: 'edit', title: 'Редактировать', disabledTitle: 'Редактировать можно только черновик', icon: 'edit', from: RequestWorkflowState.Draft },
-	{ key: 'cancel', title: 'Отменить', disabledTitle: 'Отменить можно только черновик', icon: 'cancel', from: RequestWorkflowState.Draft },
+	{ key: 'edit', title: 'Редактировать', disabledTitle: 'Редактировать можно только черновик', icon: 'edit' },
+	{ key: 'cancel', title: 'Отменить', disabledTitle: 'Отменить можно только черновик или заявку на согласовании', icon: 'cancel' },
 ] as const
 
-const headers: DataTableHeader[] = [
-	{ title: 'Название', key: 'name', minWidth: 150, fixed: true },
-	{ title: 'Провайдер', key: 'provider', minWidth: 150 },
-	{ title: 'Стоимость', key: 'cost', minWidth: 150 },
-	{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
-	{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
-	{ title: 'Дата подачи', key: 'createDate', minWidth: 150 },
-	{ title: 'Статус', key: 'workflowStateName', minWidth: 150 },
-	{ title: '', key: 'actions', sortable: false, minWidth: 150, align: 'center', fixed: 'end' },
-]
-
 function isActionEnabled(request: Request, action: (typeof requestActions)[number]): boolean {
-	return request.workflowState === action.from
+	if (action.key === 'edit') {
+		return request.workflowState === RequestWorkflowState.Draft
+	}
+
+	return request.workflowState === RequestWorkflowState.Draft || request.workflowState === RequestWorkflowState.OnApprove
 }
 
 const route = useRoute()
 const requestsStore = useMyRequestsStore()
+const { currentRole } = storeToRefs(useSessionStore())
+
+const canManage = computed(() => currentRole.value === UserRole.Employee)
+
+const headers = computed<DataTableHeader[]>(() => {
+	const columns: DataTableHeader[] = [
+		{ title: 'Название', key: 'name', minWidth: 180, fixed: true },
+		{ title: 'Провайдер', key: 'provider', minWidth: 180 },
+		{ title: 'Стоимость', key: 'cost', minWidth: 150 },
+		{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
+		{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
+		{ title: 'Дата подачи', key: 'createDate', minWidth: 150 },
+		{ title: 'Статус', key: 'workflowStateName', minWidth: 150 },
+	]
+
+	if (canManage.value) {
+		columns.push({ title: '', key: 'actions', sortable: false, minWidth: 150, align: 'center', fixed: 'end' })
+	}
+
+	return columns
+})
+
 const {
 	items,
 	page,
@@ -78,6 +95,16 @@ watch(
 		}
 	},
 )
+
+watch(currentRole, () => {
+	if (route.name !== Routes.MyRequests.name) {
+		return
+	}
+
+	void requestsStore.loadRequests()
+	void requestsStore.loadFilterOptions()
+	openRequestDetailsFromQuery()
+})
 
 function onRequestRowClick(_event: Event, row: { item: Request }): void {
 	void requestsStore.openRequestDetailsDialog(row.item)
@@ -209,13 +236,20 @@ function onRequestActionClick(request: Request, action: (typeof requestActions)[
 			@click:row="onRequestRowClick"
 		>
 			<template #[`item.name`]="{ item }">
-				<LongTextCell :text="item.name" />
+				<LongTextCell
+					:text="item.name"
+				/>
 			</template>
 			<template #[`item.provider`]="{ item }">
-				<LongTextCell :text="item.provider" />
+				<LongTextCell
+					:text="item.provider"
+				/>
 			</template>
 			<template #[`item.workflowStateName`]="{ item }">
-				<RequestStatusChip :workflow-state="item.workflowState" />
+				<RequestStatusChip
+					:workflow-state="item.workflowState"
+					:reason="item.reason"
+				/>
 			</template>
 			<template #[`item.actions`]="{ item }">
 				<TableActionButtons

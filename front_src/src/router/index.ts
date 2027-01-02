@@ -5,7 +5,8 @@ import MyRequestsPage from '@/pages/MyRequestsPage.vue'
 import AllRequestsPage from '@/pages/AllRequestsPage.vue'
 import RequestsForApprovePage from '@/pages/RequestsForApprovePage.vue'
 import BudgetsPage from '@/pages/BudgetsPage.vue'
-import { RouterHistoryBase, RouteRoles, Routes } from '@/constants/router'
+import { RouterHistoryBase, Routes } from '@/constants/router'
+import { useSessionStore } from '@/store/session'
 
 import type { UserRole } from '@/model/nav'
 
@@ -18,6 +19,21 @@ declare module 'vue-router' {
 }
 
 const historyBase = import.meta.env.DEV ? import.meta.env.BASE_URL : RouterHistoryBase
+let sessionLoad: Promise<void> | null = null
+
+async function ensureSessionLoaded(): Promise<void> {
+	const sessionStore = useSessionStore()
+
+	if (sessionStore.user != null) {
+		return
+	}
+
+	if (sessionLoad == null) {
+		sessionLoad = sessionStore.loadCurrentUser().catch(() => undefined)
+	}
+
+	await sessionLoad
+}
 
 export const router = createRouter({
 	history: createWebHistory(historyBase),
@@ -28,7 +44,7 @@ export const router = createRouter({
 			component: HomePage,
 			meta: {
 				title: Routes.Home.title,
-				roles: [...RouteRoles],
+				roles: [...Routes.Home.roles],
 				nav: Routes.Home.nav,
 			},
 		},
@@ -38,7 +54,7 @@ export const router = createRouter({
 			component: EventsPage,
 			meta: {
 				title: Routes.Events.title,
-				roles: [...RouteRoles],
+				roles: [...Routes.Events.roles],
 				nav: Routes.Events.nav,
 			},
 		},
@@ -48,7 +64,7 @@ export const router = createRouter({
 			component: MyRequestsPage,
 			meta: {
 				title: Routes.MyRequests.title,
-				roles: [...RouteRoles],
+				roles: [...Routes.MyRequests.roles],
 				nav: Routes.MyRequests.nav,
 			},
 		},
@@ -58,7 +74,7 @@ export const router = createRouter({
 			component: RequestsForApprovePage,
 			meta: {
 				title: Routes.RequestsForApprove.title,
-				roles: [...RouteRoles],
+				roles: [...Routes.RequestsForApprove.roles],
 				nav: Routes.RequestsForApprove.nav,
 			},
 		},
@@ -68,7 +84,7 @@ export const router = createRouter({
 			component: AllRequestsPage,
 			meta: {
 				title: Routes.AllRequests.title,
-				roles: [...RouteRoles],
+				roles: [...Routes.AllRequests.roles],
 				nav: Routes.AllRequests.nav,
 			},
 		},
@@ -78,9 +94,20 @@ export const router = createRouter({
 			component: BudgetsPage,
 			meta: {
 				title: Routes.Budget.title,
-				roles: [...RouteRoles],
+				roles: [...Routes.Budget.roles],
 				nav: Routes.Budget.nav,
 			},
 		},
 	],
+})
+
+router.beforeEach(async (to) => {
+	await ensureSessionLoaded()
+
+	const currentRole = useSessionStore().currentRole
+	const routeRoles = to.meta.roles
+
+	if (routeRoles != null && !routeRoles.includes(currentRole)) {
+		return { name: Routes.Home.name }
+	}
 })

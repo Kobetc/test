@@ -4,8 +4,10 @@ const props = withDefaults(defineProps<{
 	title: string
 	text: string
 	confirm?: boolean
+	confirmDisabled?: boolean
 }>(), {
 	confirm: false,
+	confirmDisabled: false,
 })
 
 const emit = defineEmits<{
@@ -19,6 +21,10 @@ function close(): void {
 
 function onPrimary(): void {
 	if (props.confirm) {
+		if (props.confirmDisabled) {
+			return
+		}
+
 		emit('confirm')
 	}
 
@@ -34,7 +40,10 @@ function onPrimary(): void {
 	>
 		<VCard>
 			<VCardTitle>{{ title }}</VCardTitle>
-			<VCardText>{{ text }}</VCardText>
+			<VCardText>
+				{{ text }}
+				<slot />
+			</VCardText>
 			<VCardActions>
 				<VSpacer />
 				<VBtn
@@ -47,6 +56,7 @@ function onPrimary(): void {
 				<VBtn
 					color="primary"
 					variant="flat"
+					:disabled="confirm && confirmDisabled"
 					@click="onPrimary"
 				>
 					{{ confirm ? 'Подтвердить' : 'ОК' }}

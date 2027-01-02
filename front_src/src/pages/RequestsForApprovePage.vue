@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import FilterSelect from '@/components/filter-select/FilterSelect.vue'
-import InfoAlertDialog from '@/components/info-alert-dialog/InfoAlertDialog.vue'
+import InfoAlertFieldDialog from '@/components/info-alert-field-dialog/InfoAlertFieldDialog.vue'
 import LongTextCell from '@/components/long-text-cell/LongTextCell.vue'
 import PageHeader from '@/components/page-header/PageHeader.vue'
 import PageLayout from '@/components/page-layout/PageLayout.vue'
@@ -15,7 +15,7 @@ import { RequestStatus } from '@/constants/request'
 import { RequestsForApproveRouteQuery, Routes } from '@/constants/router'
 import { getRouteQueryParam } from '@/lib/route-query'
 import { useRequestsForApproveStore } from '@/store/requests_for_approve'
-import type { Request } from '@/model/request'
+import type { RequestForApprove } from '@/model/request'
 import type { DataTableHeader } from 'vuetify'
 
 const requestActions = [
@@ -29,17 +29,19 @@ const requestActions = [
 ] as const
 
 const headers: DataTableHeader[] = [
-	{ title: 'Название', key: 'name', minWidth: 150, fixed: true },
-	{ title: 'Провайдер', key: 'provider', minWidth: 150 },
+	{ title: 'Название', key: 'name', minWidth: 180, fixed: true },
+	{ title: 'Провайдер', key: 'provider', minWidth: 220 },
 	{ title: 'Стоимость', key: 'cost', minWidth: 150 },
 	{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
 	{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
 	{ title: 'Дата подачи', key: 'createDate', minWidth: 150 },
+	{ title: 'Согласовано руководителем', key: 'approvedBossFullname', sortable: false, minWidth: 180 },
+	{ title: 'Согласовано отделом обучения', key: 'approvedEduFullname', sortable: false, minWidth: 180 },
 	{ title: 'Статус', key: 'workflowStateName', minWidth: 150 },
 	{ title: '', key: 'actions', sortable: false, minWidth: 280, align: 'center', fixed: 'end' },
 ]
 
-function isActionEnabled(request: Request, action: (typeof requestActions)[number]): boolean {
+function isActionEnabled(request: RequestForApprove, action: (typeof requestActions)[number]): boolean {
 	return request.workflowState === action.from
 }
 
@@ -55,10 +57,13 @@ const {
 	filterOptions,
 } = storeToRefs(requestsStore)
 
-const pendingRequest = ref<Request | null>(null)
+const pendingRequest = ref<RequestForApprove | null>(null)
 const pendingWorkflowState = ref('')
 const pendingActionTitle = ref('')
+const pendingReason = ref('')
 const isConfirmDialogOpen = ref(false)
+
+const isRejectConfirm = computed(() => pendingWorkflowState.value === RequestStatus.Rejected)
 
 function openRequestDetailsFromQuery(): void {
 	const requestId = getRouteQueryParam(route.query, RequestsForApproveRouteQuery.RequestId)
@@ -85,7 +90,7 @@ watch(
 	},
 )
 
-function onRequestRowClick(_event: Event, row: { item: Request }): void {
+function onRequestRowClick(_event: Event, row: { item: RequestForApprove }): void {
 	void requestsStore.openRequestDetailsDialog(row.item)
 }
 
@@ -101,7 +106,7 @@ function onExportExcel(): void {
 	void requestsStore.exportExcel()
 }
 
-function openActionConfirm(request: Request, action: (typeof requestActions)[number]): void {
+function openActionConfirm(request: RequestForApprove, action: (typeof requestActions)[number]): void {
 	if (!isActionEnabled(request, action)) {
 		return
 	}
@@ -109,22 +114,30 @@ function openActionConfirm(request: Request, action: (typeof requestActions)[num
 	pendingRequest.value = request
 	pendingWorkflowState.value = action.workflowState
 	pendingActionTitle.value = action.title
+	pendingReason.value = ''
 	isConfirmDialogOpen.value = true
 }
 
 function onConfirmAction(): void {
 	const request = pendingRequest.value
 	const workflowState = pendingWorkflowState.value
+	const reason = pendingReason.value.trim()
+	const needReason = workflowState === RequestStatus.Rejected
 
 	pendingRequest.value = null
 	pendingWorkflowState.value = ''
 	pendingActionTitle.value = ''
+	pendingReason.value = ''
 
 	if (request == null || workflowState === '') {
 		return
 	}
 
-	void requestsStore.updateRequest(request, workflowState)
+	if (needReason && reason === '') {
+		return
+	}
+
+	void requestsStore.updateRequest(request, workflowState, needReason ? reason : undefined)
 }
 </script>
 
@@ -215,13 +228,74 @@ function onConfirmAction(): void {
 			@click:row="onRequestRowClick"
 		>
 			<template #[`item.name`]="{ item }">
-				<LongTextCell :text="item.name" />
+				<LongTextCell
+					:text="item.name"
+				/>
 			</template>
 			<template #[`item.provider`]="{ item }">
-				<LongTextCell :text="item.provider" />
+				<LongTextCell
+					:text="item.provider"
+				/>
+			</template>
+			<template #[`item.approvedBossFullname`]="{ item }">
+				<VListItem
+					v-if="item.approvedBossFullname || item.approvedBossDate"
+					class="px-0 bg-transparent w-100"
+					density="compact"
+					:ripple="false"
+					lines="two"
+					min-width="0"
+					min-height="0"
+					tabindex="-1"
+				>
+					<template
+						v-if="item.approvedBossFullname"
+						#title
+					>
+						<LongTextCell
+							:text="item.approvedBossFullname"
+						/>
+					</template>
+					<template
+						v-if="item.approvedBossDate"
+						#subtitle
+					>
+						{{ item.approvedBossDate }}
+					</template>
+				</VListItem>
+			</template>
+			<template #[`item.approvedEduFullname`]="{ item }">
+				<VListItem
+					v-if="item.approvedEduFullname || item.approvedEduDate"
+					class="px-0 bg-transparent w-100"
+					density="compact"
+					:ripple="false"
+					lines="two"
+					min-width="0"
+					min-height="0"
+					tabindex="-1"
+				>
+					<template
+						v-if="item.approvedEduFullname"
+						#title
+					>
+						<LongTextCell
+							:text="item.approvedEduFullname"
+						/>
+					</template>
+					<template
+						v-if="item.approvedEduDate"
+						#subtitle
+					>
+						{{ item.approvedEduDate }}
+					</template>
+				</VListItem>
 			</template>
 			<template #[`item.workflowStateName`]="{ item }">
-				<RequestStatusChip :workflow-state="item.workflowState" />
+				<RequestStatusChip
+					:workflow-state="item.workflowState"
+					:reason="item.reason"
+				/>
 			</template>
 			<template #[`item.actions`]="{ item }">
 				<TableActionButtons
@@ -247,10 +321,13 @@ function onConfirmAction(): void {
 		:actions="requestActions"
 		@action="openActionConfirm"
 	/>
-	<InfoAlertDialog
+	<InfoAlertFieldDialog
 		v-model="isConfirmDialogOpen"
+		v-model:field="pendingReason"
 		:title="pendingActionTitle"
-		text="Выполнить действие?"
+		:text="isRejectConfirm ? '' : 'Выполнить действие?'"
+		:show-field="isRejectConfirm"
+		field-label="Причина отказа *"
 		confirm
 		@confirm="onConfirmAction"
 	/>

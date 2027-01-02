@@ -16,9 +16,9 @@ import type { AllRequest } from '@/model/all_request'
 import type { DataTableHeader } from 'vuetify'
 
 const headers: DataTableHeader[] = [
-	{ title: 'Сотрудник', key: 'personName', minWidth: 220, fixed: true },
-	{ title: 'Название', key: 'name', minWidth: 150 },
-	{ title: 'Провайдер', key: 'provider', minWidth: 150 },
+	{ title: 'Сотрудник', key: 'personName', minWidth: 180, fixed: true },
+	{ title: 'Название', key: 'name', minWidth: 180 },
+	{ title: 'Провайдер', key: 'provider', minWidth: 180 },
 	{ title: 'Стоимость', key: 'cost', minWidth: 150 },
 	{ title: 'Дата начала', key: 'startDate', minWidth: 150 },
 	{ title: 'Дата окончания', key: 'finishDate', minWidth: 150 },
@@ -167,16 +167,25 @@ function onExportExcel(): void {
 			@click:row="onRequestRowClick"
 		>
 			<template #[`item.personName`]="{ item }">
-				<LongTextCell :text="item.personName" />
+				<LongTextCell
+					:text="item.personName"
+				/>
 			</template>
 			<template #[`item.name`]="{ item }">
-				<LongTextCell :text="item.name" />
+				<LongTextCell
+					:text="item.name"
+				/>
 			</template>
 			<template #[`item.provider`]="{ item }">
-				<LongTextCell :text="item.provider" />
+				<LongTextCell
+					:text="item.provider"
+				/>
 			</template>
 			<template #[`item.workflowStateName`]="{ item }">
-				<RequestStatusChip :workflow-state="item.workflowState" />
+				<RequestStatusChip
+					:workflow-state="item.workflowState"
+					:reason="item.reason"
+				/>
 			</template>
 		</VDataTableServer>
 

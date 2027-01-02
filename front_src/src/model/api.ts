@@ -17,6 +17,7 @@ export type ApiObjectRequest<T extends object = object> = T & {
 export interface ApiRequest<T = ApiListRequestParams | ApiExportRequestParams | ApiObjectRequest> {
 	class: string
 	action: string
+	role: string
 	data?: T
 }
 

@@ -1,0 +1,208 @@
+<workflow>
+    <id>0x6635E07A7FFFE677</id>
+    <code>TEST_paid_training_wf</code>
+    <name>TEST_Тестовый документооборот платного обучения</name>
+    <has_error>0</has_error>
+    <is_false>0</is_false>
+    <add_conditions>
+        <has_error>0</has_error>
+        <is_false>0</is_false>
+    </add_conditions>
+    <states>
+        <state>
+            <code>draft</code>
+            <name>Черновик</name>
+        </state>
+        <state>
+            <code>on_approve</code>
+            <name>На согласовании</name>
+        </state>
+        <state>
+            <code>approved_boss</code>
+            <name>Согласовано Руководителем</name>
+        </state>
+        <state>
+            <code>approved_edu</code>
+            <name>Согласовано Отделом Обучения</name>
+        </state>
+        <state>
+            <code>rejected</code>
+            <name>Отклонено</name>
+        </state>
+        <state>
+            <code>cancelled</code>
+            <name>Отменена</name>
+        </state>
+        <state>
+            <code>paid</code>
+            <name>Оплачено</name>
+        </state>
+        <state>
+            <code>in_training</code>
+            <name>На обучении</name>
+        </state>
+        <state>
+            <code>training_done</code>
+            <name>Обучение пройдено</name>
+        </state>
+    </states>
+    <actions>
+        <action>
+            <code>draft</code>
+            <name>Создать Черновик</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>on_approve</code>
+            <name>Отправить на согласование</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>cancelled</code>
+            <name>Отменить заявку</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>approve_boss</code>
+            <name>Согласовать руководителем</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ sWfAction = "approve_boss";
+Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>reject_boss</code>
+            <name>Отклонить руководителем</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>approve_edu</code>
+            <name>Согласовать отделом обучения</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>reject_edu</code>
+            <name>Отклонить отделом обучения</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>pay</code>
+            <name>Оплатить обучение</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>start_training</code>
+            <name>Начать обучение</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+        <action>
+            <code>complete_training</code>
+            <name>Отметить обучение пройденным</name>
+            <operations>
+                <operation>
+                    <type>eval_str</type>
+                    <eval_str>
+<![CDATA[ Server.Execute(AppDirectoryPath() + "/wt/web/test/back/wf.js"); ]]>
+</eval_str>
+                </operation>
+            </operations>
+            <has_error>0</has_error>
+            <is_false>0</is_false>
+        </action>
+    </actions>
+    <auto_submit_fields>1</auto_submit_fields>
+    <destination_object_name>request</destination_object_name>
+    <is_std>0</is_std>
+    <changed>0</changed>
+    <doc_info>
+        <creation>
+            <user_login>user1</user_login>
+            <user_id>0x5555555555555501</user_id>
+            <date>2026-12-24T12:42:46+00:00</date>
+        </creation>
+        <modification>
+            <user_login>user1</user_login>
+            <user_id>0x5555555555555501</user_id>
+            <date>2027-01-02T16:13:57+00:00</date>
+        </modification>
+    </doc_info>
+</workflow>

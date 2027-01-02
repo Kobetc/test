@@ -189,7 +189,9 @@ function onExportExcel(): void {
 					rel="noopener noreferrer"
 					@click.stop
 				>
-					<LongTextCell :text="item.eventName" />
+					<LongTextCell
+						:text="item.eventName"
+					/>
 				</a>
 				<LongTextCell
 					v-else
@@ -197,7 +199,9 @@ function onExportExcel(): void {
 				/>
 			</template>
 			<template #[`item.personFullname`]="{ item }">
-				<LongTextCell :text="item.personFullname" />
+				<LongTextCell
+					:text="item.personFullname"
+				/>
 			</template>
 		</VDataTableServer>
 

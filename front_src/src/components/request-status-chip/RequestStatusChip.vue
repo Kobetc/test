@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { getRequestStatusName, RequestStatusColor } from '@/constants/request'
+import { getRequestStatusName, RequestStatus, RequestStatusColor } from '@/constants/request'
 
 const props = defineProps<{
 	workflowState: string | null
+	reason?: string | null
 }>()
 
 const label = computed(() => getRequestStatusName(props.workflowState))
+
+const tooltipText = computed(() => {
+	if (props.workflowState !== RequestStatus.Rejected) {
+		return ''
+	}
+
+	return (props.reason ?? '').trim()
+})
 
 const color = computed(() => {
 	const workflowState = props.workflowState ?? ''
@@ -20,11 +29,20 @@ const color = computed(() => {
 </script>
 
 <template>
-	<VChip
-		:color="color"
-		size="small"
-		variant="tonal"
-	>
-		{{ label }}
-	</VChip>
+	<span>
+		<VChip
+			:color="color"
+			size="small"
+			variant="tonal"
+		>
+			{{ label }}
+		</VChip>
+		<VTooltip
+			activator="parent"
+			location="top"
+			max-width="400"
+			:disabled="tooltipText === ''"
+			:text="tooltipText"
+		/>
+	</span>
 </template>

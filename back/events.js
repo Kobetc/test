@@ -1,10 +1,30 @@
 ﻿<%
 var sLog = "Events";
 
-function dispatch(sAction, data) {
+function dispatch(sAction, data, sRole) {
 	EnableLog(sLog, true)
 
 	var result;
+	var iUserId;
+
+	iUserId = OptInt(curUserID, 0);
+	Server.Execute(AppDirectoryPath() + "/wt/web/test/back/common.js");
+
+	// Мероприятия видят только сотрудник и наблюдатель.
+	if (sRole == "Anonymous")
+	{
+		throw "Анонимному пользователю доступ запрещен";
+	}
+
+	if (sRole != "Employee" && sRole != "Observer")
+	{
+		throw "Раздел мероприятий недоступен для выбранной роли";
+	}
+
+	if (!checkCurrentUserRole(iUserId, sRole))
+	{
+		throw "Выбранная роль недоступна текущему пользователю";
+	}
 
 	if (sAction == "getAvailableEventData") {
 		result = getAvailableEventData(data);
@@ -24,115 +44,9 @@ function dispatch(sAction, data) {
 	return result;
 }
 
-function getPersonSubdivisionPath(iPersonId)
-{
-	var catCollaborator;
-	var iSubdivisionId;
-	var arrSubdivisionRows;
-	var arrSubdivisionPath;
-	var catSubdivisionRow;
-	var oSubdivisionNode;
-	var i;
-
-	iPersonId = OptInt(iPersonId);
-	if (iPersonId == undefined) throw "Текущий сотрудник не определен";
-
-	catCollaborator = ArrayOptFirstElem(XQuery("sql:\
-		DECLARE @person_id bigint=" + iPersonId + "; \
-		SELECT \
-			position_parent_id=c.position_parent_id \
-		FROM collaborators AS c \
-		WHERE \
-			c.id=@person_id \
-	"));
-
-	if (catCollaborator == undefined) throw "Текущий сотрудник не определен";
-
-	iSubdivisionId = OptInt(catCollaborator.position_parent_id);
-	if (iSubdivisionId == undefined) throw "Подразделение сотрудника не определено";
-
-	arrSubdivisionRows = ArraySelectAll(XQuery("sql:\
-		DECLARE @subdivision_id bigint=" + iSubdivisionId + "; \
-		WITH tree (id, parent_object_id, level) AS ( \
-			SELECT \
-				id, \
-				parent_object_id, \
-				1 \
-			FROM subdivisions \
-			WHERE \
-				id=@subdivision_id \
-			UNION ALL \
-			SELECT \
-				s.id, \
-				s.parent_object_id, \
-				tree.level+1 \
-			FROM subdivisions AS s \
-			INNER JOIN tree ON s.id=tree.parent_object_id \
-		) \
-		SELECT \
-			id=tree.id, \
-			level=tree.level \
-		FROM tree \
-		ORDER BY tree.level DESC \
-	"));
-
-	if (ArrayOptFirstElem(arrSubdivisionRows) == undefined) throw "Подразделение сотрудника не определено";
-
-	arrSubdivisionPath = new Array();
-	for (i = 0; i < arrSubdivisionRows.length; i++)
-	{
-		catSubdivisionRow = arrSubdivisionRows[i];
-		oSubdivisionNode = new Object();
-		oSubdivisionNode.id = OptInt(catSubdivisionRow.id);
-		oSubdivisionNode.index = i + 1;
-		arrSubdivisionPath.push(oSubdivisionNode);
-	}
-
-	return arrSubdivisionPath;
-}
-
 function getAvailableEventsYear()
 {
-	var iPersonId = 0;
-	var iSubdivisionId = 0;
-	var iYear = 0;
-	var dDate;
-	var arrSubdivisionPath;
-	var catBudgetSubdivision;
-	var catBudget;
-
-	iPersonId = OptInt(curUserID, 0);
-	if (iPersonId == 0) throw "Текущий сотрудник не определен";
-
-	arrSubdivisionPath = getPersonSubdivisionPath(iPersonId);
-	catBudgetSubdivision = ArrayOptFind(arrSubdivisionPath, "This.index==2");
-	if (catBudgetSubdivision == undefined)
-	{
-		catBudgetSubdivision = ArrayOptFind(arrSubdivisionPath, "This.index==1");
-	}
-	if (catBudgetSubdivision == undefined) throw "Подразделение бюджета не определено";
-
-	iSubdivisionId = catBudgetSubdivision.id;
-
-	dDate = Date();
-	iYear = Year(dDate);
-
-	catBudget = ArrayOptFirstElem(XQuery("sql:\
-		DECLARE @subdivision_id bigint=" + iSubdivisionId + "; \
-		DECLARE @budget_year int=" + iYear + "; \
-		SELECT \
-			id=b.id \
-		FROM cc_test_budgets AS b \
-		WHERE \
-			b.subdivision_id=@subdivision_id \
-			AND b.year=@budget_year \
-			AND b.amount>0 \
-			AND b.limit>0 \
-	"));
-
-	if (catBudget == undefined) throw "Бюджет подразделения не определен";
-
-	return iYear;
+	return Year(Date());
 }
 
 function getAvailableEventsOrderBy(data)
@@ -205,7 +119,7 @@ function getAvailableEventsFromSql(iYear)
 		JOIN education_orgs AS eogs ON eogs.id=evs.education_org_id \
 		WHERE \
 			eogs.code IN ('TEST_EDU_ORG_1','TEST_EDU_ORG_2','TEST_EDU_ORG_3') \
-			AND evs.status_id='plan' \
+			AND evs.status_id IN ('plan','active') \
 			AND (YEAR(evs.start_date)=" + iYear + " OR YEAR(evs.finish_date)=" + iYear + ") ";
 }
 
@@ -254,7 +168,7 @@ function getAvailableEventsData(data)
 			FROM requests AS rqs \
 			WHERE \
 				rqs.person_id=@person_id \
-				AND rqs.workflow_state<>'rejected' \
+				AND rqs.workflow_state NOT IN ('rejected','cancelled') \
 		) \
 		" + getAvailableEventsSelectSql() + ", \
 			existRequestId=prqs.existRequestId \
@@ -295,7 +209,7 @@ function getAvailableEventData(data)
 			FROM requests AS rqs \
 			WHERE \
 				rqs.person_id=@person_id \
-				AND rqs.workflow_state<>'rejected' \
+				AND rqs.workflow_state NOT IN ('rejected','cancelled') \
 		) \
 		" + getAvailableEventsSelectSql() + ", \
 			existRequestId=prqs.existRequestId \
